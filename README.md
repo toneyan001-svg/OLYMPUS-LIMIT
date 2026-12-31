@@ -2,39 +2,57 @@
 
 # OLYMPUS LIMIT
 
-**Windows folder protection in a native desktop window.** Choose a folder and either block writes immediately or keep editing with **Smart protection**. Windows monitors changes locally. No browser or cloud account is required.
+**Windows folder protection in a native desktop window.** Choose **NTFS** to keep your folder read-only after LIMIT exits, **Read-only files** for temporary protection or **Smart protection** to keep editing. Windows monitors changes locally. No browser or cloud account is required.
 
 [Windows x64 release](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md) · [Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
 
-**0.6.0 · Pilot · Русский · English · Հայերեն**
+**0.7.0 · Pilot · Русский · English · Հայերեն**
 
 ![OLYMPUS LIMIT for Windows](docs/overview.png)
+
+## NTFS protection after exit
+
+Select a personal, local NTFS folder and click **NTFS**, or choose **Actions → NTFS system protection** on an existing quick rule. Confirm the path. LIMIT adds an inheritable write and delete restriction for the signed-in account. Windows keeps enforcing the restriction after LIMIT is stopped through Task Manager. Files remain readable. Check the NTFS label and skipped count.
+
+Choose **Remove protection** to edit again, or **Details → LIMIT only** to keep the ordinary in-app guard. Remove NTFS protection before moving the folder, deleting your LIMIT profile, uninstalling or downgrading. The owner or an administrator can change Windows permissions. Other accounts retain their rights. Use independent backups.
 
 ## Quick start
 
 1. Extract the Windows x64 package to a stable location. Quit older versions from the notification area first. Run the EXE as a normal user. This pilot is unsigned. Check the SHA-256 manifest and keep Windows security controls enabled.
 2. Close your editors. Click **Choose folder**, select a local test folder and click **Read-only files** to deny writes, or **Smart protection** to keep editing. Check for skipped files.
 3. Click **Pause for 5 minutes** to edit files. Save and close your editor. LIMIT retries at the end of the pause. **Resume** retries immediately. If the folder was replaced, select it again after removing the old rule.
-4. Closing the window keeps locks active in the tray. A full exit releases them. You can enable **Start when I sign in to Windows** in Settings. Folder identity is checked before restoring each rule.
+4. Closing the window keeps locks active in the tray. A full exit stops monitoring and releases process locks. NTFS rules remain. You can enable **Start when I sign in to Windows** in Settings. Folder identity is checked before restoring each rule.
 5. **Vault** is optional. Use it for encrypted copies, version history and password-controlled folder rules. Original files on disk and exported ZIPs stay unencrypted. Keep independent backups.
 
 **Smart protection** stores one encrypted recovery copy per folder using Windows DPAPI, up to 64 MiB and 2,000 files. It tries to block further writes when 5 different files change, 3 disappear or 3 become empty within 10 seconds. Initial changes can get through. Legitimate bulk operations may also trigger alerts. Check **Review**, then **Actions → Save ZIP** to recover to a new file. Unzip separately. Refresh the copy manually after verified edits. Removing the rule deletes its local recovery copy.
 
-Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.6 profiles in earlier releases.
+Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.7 profiles in earlier releases.
 
-![Smart protection with a test folder](docs/folders.png)
+![NTFS protection with a test folder](docs/folders.png)
 
 ## Արագ մեկնարկ
 
+Անձնական պանակն ընտրելուց հետո սեղմիր **NTFS** կամ ընտրիր **Գործողություններ → NTFS համակարգային պաշտպանություն**։ Windows-ը կշարունակի արգելել քո հաշվից գրառումը նաև LIMIT-ի հարկադիր փակումից հետո։ Ֆայլերը կարող ես կարդալ։ Խմբագրելու, ծրագիրը հեռացնելու կամ պանակը տեղափոխելուց առաջ ընտրիր **Հանել պաշտպանությունը**։ Սեփականատերը կամ ադմինիստրատորը կարող է փոխել թույլտվությունները։
+
 1. Ընտրիր **Հայերեն**։ Փակիր բաց խմբագրիչները։ Սեղմիր **Ընտրել պանակ**, ընտրիր փորձնական պանակ և սեղմիր **Միայն ընթերցում** կամ **Խելացի պաշտպանություն**։
 2. Ստուգիր պաշտպանված ֆայլերի ու բաց թողնված տարրերի քանակը։ Փոփոխություններ կատարելու համար ընտրիր **Դադար 5 րոպեով**։ Պահպանիր փոփոխությունները և փակիր խմբագրիչը։ Կարող ես սեղմել **Վերսկսել** կամ սպասել դադարի ավարտին։
-3. Պատուհանը փակելիս պաշտպանությունը շարունակվում է։ Լրիվ դուրս գալու դեպքում արգելքները հանվում են։ Արագ պաշտպանության համար գաղտնաբառ պետք չէ։ Գաղտնագրված պատճենների համար բացիր **Պահոց**։ Բնօրինակները չեն գաղտնագրվում։
+3. Պատուհանը փակելիս պաշտպանությունը շարունակվում է։ Լրիվ դուրս գալուց հետո գործում է միայն NTFS պաշտպանությունը։ Արագ պաշտպանության համար գաղտնաբառ պետք չէ։ Գաղտնագրված պատճենների համար բացիր **Պահոց**։ Բնօրինակները չեն գաղտնագրվում։
 
 Խելացի ռեժիմը պահում է մեկ գաղտնագրված պատճեն մինչև 64 ՄիԲ։ Եթե 10 վայրկյանում փոխվում է 5 ֆայլ, անհետանում է 3 ֆայլ կամ դատարկվում է 3 ֆայլ, LIMIT-ը փորձում է արգելել հետագա գրառումը։ Առաջին փոփոխությունները կարող են արդեն կատարված լինել։ Ընտրիր **Գործողություններ → Պահել ZIP** և ստուգիր ֆայլերն առանձին։ ZIP-ը գաղտնագրված չէ։ Կանոնը հանելիս պատճենը ջնջվում է։ Կարգավորումներում կարող ես միացնել սեփականատիրոջ գաղտնաբառը և File Explorer-ի ընտրացանկը։
 
 ## Руководство на русском
 
-В версии 0.6.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+В версии 0.7.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+
+## Системная защита NTFS
+
+1. Выбери отдельную локальную папку с документами, закрой редакторы и нажми **NTFS**. У папки с обычным быстрым правилом выбери **Действия → Системная защита NTFS**. Сверь путь и подтверди включение. У остальных папок режим не меняется.
+2. Проверь строку **NTFS** и число пропусков. LIMIT добавляет для твоей учётной записи наследуемый запрет записи, создания и удаления файлов. Открытие, чтение и копирование остаются доступны. Windows применяет правило и после выхода из LIMIT, принудительного завершения процесса или перезапуска системы. Защиту поддерживает файловая система. Драйвер и отдельная служба не устанавливаются.
+3. Чтобы снова редактировать файлы, нажми **Снять защиту** и подтверди. Через **Подробнее → Только в LIMIT** можно оставить обычную блокировку на время работы программы. Пауза для системного правила недоступна. Если включён пароль владельца, для снятия защиты потребуется подтверждение.
+4. Используй личные папки NTFS с обычными наследуемыми разрешениями. LIMIT проверяет владельца, тип диска, идентификатор папки, права каждого объекта и возможность отменить изменение. Папки с особыми разрешениями, ссылками, занятыми файлами и неполным обходом могут быть отклонены. При сообщении «Проверь NTFS» открой **Подробнее**. До успешной проверки не полагайся на системный запрет.
+5. Перед переносом папки, удалением программы, очисткой профиля или возвратом на старую версию сними системный запрет. Для снятия после сбоя запусти ту же или более новую версию в той же учётной записи Windows и с прежним профилем LIMIT. При потере профиля обратись к владельцу папки или администратору для проверки разрешений в **Свойства → Безопасность → Дополнительно**. Не сбрасывай права всего диска.
+
+Запрет относится к текущей учётной записи. Другие пользователи сохраняют свои права. Владелец или администратор может изменить разрешения Windows вне программы. Права родительской папки могут позволять переименование самой папки. Уже открытые дескрипторы не отзываются. Это ограничение записи не шифрует оригиналы и не заменяет резервное копирование.
 
 ## Быстрая защита
 
@@ -56,7 +74,7 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 ## Пароль и Проводник
 
-Включи **Настройки → Пароль владельца**. Если хранилища ещё нет, LIMIT предложит создать его. Придумай пароль из 12–128 символов и сохрани его отдельно. Для существующего хранилища используется пароль owner. Повторный ввод требуется для паузы, снятия или ослабления защиты, экспорта и обновления умной копии, отключения автозапуска, снятия требования пароля и полного выхода через меню. Доступ к самой учётной записи Windows остаётся критически важным. Принудительное завершение процесса снимает блокировки.
+Включи **Настройки → Пароль владельца**. Если хранилища ещё нет, LIMIT предложит создать его. Придумай пароль из 12–128 символов и сохрани его отдельно. Для существующего хранилища используется пароль owner. Повторный ввод требуется для паузы, снятия или ослабления защиты, экспорта и обновления умной копии, отключения автозапуска, снятия требования пароля и полного выхода через меню. Доступ к самой учётной записи Windows остаётся критически важным. Принудительное завершение процесса снимает обычные блокировки. Системный запрет NTFS сохраняется.
 
 Включи **Настройки → Меню Проводника** для текущей учётной записи. Щёлкни по папке правой кнопкой и выбери **OLYMPUS LIMIT**. В Windows 11 команда может быть в дополнительном меню. Проверь путь и выбери режим. Перед перемещением или удалением EXE выключи интеграцию и автозапуск. Не открывай профиль новой версии в прошлых выпусках, которые не знают о новых правилах.
 
@@ -64,7 +82,7 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 Крестик запирает архив и оставляет LIMIT у часов Windows. Повторный запуск возвращает панель. В разделе **Настройки** можно включить или выключить автозапуск. Если переносишь программу, сначала выключи автозапуск, затем включи его из нового расположения. Чтобы остановить LIMIT, выбери **Полностью выйти**.
 
-При полном выходе, завершении процесса или выходе из Windows блокировки снимаются. После нового входа автозапуск снова проверит папки, их расположение и идентификаторы. До запуска и успешного открытия каждого файла защита не действует. LIMIT не устанавливает драйвер или службу Windows. При включённом автозапуске LIMIT также регистрирует в Windows запрос на перезапуск после сбоя. Восстановление работы не гарантировано.
+При полном выходе, завершении процесса или выходе из Windows обычные блокировки снимаются. Системная защита NTFS сохраняется. После нового входа автозапуск снова проверит папки, их расположение и идентификаторы. Обычная блокировка действует после успешного открытия файла приложением. LIMIT не устанавливает драйвер или службу Windows. При включённом автозапуске LIMIT также регистрирует в Windows запрос на перезапуск после сбоя. Восстановление работы не гарантировано.
 
 ## Что попадает под защиту
 

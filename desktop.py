@@ -315,7 +315,7 @@ class Panel:
             if self.links:
                 self.text(865,630,t('Автозапуск включён' if self.onlogin.get() else 'Автозапуск выключен'),13,MUTED,anchor='ne')
             else:
-                self.text(865,630,'OLYMPUS LIMIT   /   0.6.0',13,MUTED,anchor='ne')
+                self.text(865,630,'OLYMPUS LIMIT   /   0.7.0',13,MUTED,anchor='ne')
         if focus in self.buttons:
             self.buttons[focus].focus_set()
 
@@ -327,6 +327,7 @@ class Panel:
         paused=sum(bool(g['paused']) for g in records)
         warning=self.app.folders.warning
         alarms=sum(bool(g['alert']) for g in records)
+        permanent=sum(g['system_ok'] for g in records)
         watching=sum(g['observed'] for g in records)
         live=any(g['smart'] and not g['alert'] and not g['waiting'] for g in records)
         self.canvas.create_image(32,104,image=self.art,anchor='nw')
@@ -334,18 +335,19 @@ class Panel:
         self.text(89,129,t('Папки Windows'),14,AMBER if warning or gaps or alarms else MINT,True)
         if self.pending:
             path=self.pending[0]
-            self.title(60,158,path.name)
+            self.title(60,158,path.name,351)
             self.text(61,202,self.fit(str(path),465,13,middle=True),13,MUTED)
             self.text(61,224,t('Выбери режим защиты'),14,MUTED,width=465)
-            self.button('protect',59,260,149,t('Только чтение'),self.protect,'primary',h=45)
-            self.button('smart',217,260,208,t('Умная защита'),self.smart,'chosen',h=45)
-            self.button('cancel',434,260,92,t('Отмена'),self.cancel,h=45)
+            self.button('protect',59,260,145,t('Только чтение'),self.protect,'normal',h=45)
+            self.button('smart',211,260,201,t('Умная защита'),self.smart,'chosen',h=45)
+            self.button('system',419,260,106,'NTFS',self.system_protect,'primary','lock',45)
+            self.button('cancel',419,157,106,t('Отмена'),self.cancel,h=36)
         elif not records and not warning:
             self.title(60,159,t('Выбери папку для защиты'))
             self.text(61,205,t('Запрети запись или работай как обычно с проверкой массовых изменений.'),15,'#bdd5df',width=445)
             self.button('choose',59,261,231,t('Выбрать папку'),self.choose,'primary','folder',45)
         else:
-            title=('Проверь защиту папок' if warning or gaps else 'Проверь тревогу' if alarms else 'Умная защита включена' if live else 'Защита на паузе' if paused==len(records)
+            title=('Проверь защиту папок' if warning or gaps else 'Проверь тревогу' if alarms else 'Системная защита включена' if permanent==len(records) and records else 'Умная защита включена' if live else 'Защита на паузе' if paused==len(records)
                    else 'Есть папки на паузе' if paused else 'Запись в файлы заблокирована' if files else 'В папках пока нет файлов')
             self.title(60,159,t(title))
             stat=f"{t('Файлы под защитой')}  {files}     ·     {t('Пропусков')}  {gaps}"
@@ -360,9 +362,9 @@ class Panel:
             self.text(34,354,t('Как это работает'),18,WHITE,True)
             self.rect(32,394,840,197)
             for i,(ic,head,sub) in enumerate([
-                ('file','Только чтение','Запрет записи действует и для тебя. Оригиналы не шифруются.'),
-                ('device','Умная защита','Можно редактировать. LIMIT сохранит одну зашифрованную копию до 64 МиБ.'),
-                ('alert','Когда сработает тревога','За 10 секунд меняются 5 файлов или исчезают либо обнуляются 3. Первые изменения возможны.')]):
+                ('file','Только чтение','Запись запрещена, пока работает LIMIT. Можно включить паузу на 5 минут.'),
+                ('device','Умная защита','Можно редактировать. Зашифрованная копия до 64 МиБ. Тревога при массовых правках.'),
+                ('lock','Системная защита NTFS','Windows блокирует запись для твоей учётной записи, даже когда LIMIT закрыт.')]):
                 y=402+i*60
                 self.picture(56,y+12,ic)
                 self.text(94,y,t(head),15,WHITE,True)
@@ -373,7 +375,7 @@ class Panel:
             for i,g in enumerate(records):
                 self.folder_row(g,381+i*56)
             if len(records)<4:
-                self.text(36,393+len(records)*56,t('Новые файлы проверяются примерно каждые 4 секунды. Занятые файлы могут быть пропущены.'),
+                self.text(36,393+len(records)*56,t('Запрет NTFS действует и после выхода из LIMIT.' if permanent else 'Новые файлы проверяются примерно каждые 4 секунды. Занятые файлы могут быть пропущены.'),
                           13,MUTED,width=820)
 
     def folder_row(self,g,y):
@@ -384,6 +386,13 @@ class Panel:
                      3 if g['missed'] or g['paused'] or g['alert'] else 0)
         self.text(82,y+4,self.fit(Path(g['path']).name,267,15,True),15,WHITE,True)
         self.text(82,y+26,self.fit(g['path'],266,12,middle=True),12,MUTED)
+        if g['system']:
+            label=('NTFS   ·   '+str(g['files'])) if g['system_ok'] else t('Проверь NTFS')
+            self.text(364,y+15,self.fit(label,174,14,True),14,MINT if g['system_ok'] else AMBER,True)
+            self.button('action'+key,542,y+7,176,t('Возобновить' if g['waiting'] else 'Снять защиту'),
+                        (lambda:self.local(key,'retry')) if g['waiting'] else (lambda:self.system_remove(g)),h=37)
+            self.button('details'+key,724,y+7,136,t('Подробнее'),lambda:self.system_info(g),h=37)
+            return
         if g['smart']:
             label=('Папка без защиты' if g['waiting'] else 'Тревога' if g['alert'] else 'Наблюдение')
             count=g['alert']['count'] if g['alert'] else g['observed']
@@ -431,8 +440,8 @@ class Panel:
             if self.links or key=='control':
                 self.button(key,680,y+25,165,t('Выключить' if enabled else 'Включить'),fn,'chosen' if enabled else 'normal')
         self.text(36,455,t('Границы защиты'),15,AMBER,True)
-        self.text(36,481,t('Защита действует, пока запущен LIMIT. После полного выхода запрет записи снимается. Занятые файлы и ссылки могут остаться без защиты.'),14,MUTED,width=815)
-        self.text(35,553,'OLYMPUS LIMIT    /    0.6.0',14,MUTED,True)
+        self.text(36,481,t('После полного выхода остаётся только системный запрет NTFS. Обычные блокировки и наблюдение приостанавливаются.'),14,MUTED,width=815)
+        self.text(35,553,'OLYMPUS LIMIT    /    0.7.0',14,MUTED,True)
         self.button('quit',637,545,235,t('Полностью выйти…'),self.quit,'red')
 
     def sync_login(self):
@@ -651,8 +660,47 @@ class Panel:
             self.run(lambda:self.app.folders.smart_local(selection),
                      lambda _:self.notify(self.t('Копия зашифрована. Наблюдение включено.')))
 
+    def system_protect(self,g=None):
+        t=self.t
+        selection=self.pending
+        if self.busy or (g is None and not selection):
+            return
+        path=g['path'] if g else str(selection[0])
+        body=path+'\n\n'+t('Windows запретит изменение, создание и удаление файлов для твоей учётной записи даже после выхода из LIMIT. Чтение останется доступным.')+'\n\n'+t('Для редактирования открой LIMIT и нажми «Снять защиту». Сними запрет до удаления программы или переноса папки.')
+        if self.prompt('Системная защита',body,accept='Включить',danger=True) is None:
+            return
+        if g:
+            self.local(g['id'],'system')
+        else:
+            def apply():
+                self.pending=None
+                self.run(lambda:self.app.folders.system_local(selection),
+                         lambda _:self.notify(t('Запрет NTFS действует и после выхода из LIMIT.')))
+            self.authorize(apply)
+
+    def system_remove(self,g,keep=False):
+        t=self.t
+        msg=('Запрет NTFS будет снят. Обычная защита продолжится, пока работает LIMIT.' if keep else
+             'LIMIT снимет свой запрет NTFS и удалит правило. Остальные разрешения Windows сохранятся.')
+        if self.prompt('Только в LIMIT' if keep else 'Снять защиту',g['path']+'\n\n'+t(msg),
+                       accept='Продолжить',danger=True) is not None:
+            self.local(g['id'],'local_only' if keep else 'forget')
+
+    def system_info(self,g):
+        t=self.t
+        lines=[g['path'],t('Запрет NTFS действует и после выхода из LIMIT.' if g['system_ok'] else 'Системная защита не подтверждена.'),
+               t('Запрет относится к твоей учётной записи. Владелец или администратор может изменить права Windows.')]
+        for issue in g['issues'][:3]:
+            name,sep,reason=issue.rpartition(' — ')
+            lines.append(name+sep+t(reason))
+        lines.append(t('Чтобы оставить только обычную защиту, выбери «Только в LIMIT».'))
+        if self.prompt('Системная защита','\n\n'.join(lines),
+                       accept='Закрыть' if g['waiting'] else 'Только в LIMIT') is not None and not g['waiting']:
+            self.system_remove(g,keep=True)
+
     def quick_menu(self,g):
-        self.archive.menu('details'+g['id'],[('Умная защита',lambda:self.convert(g)),
+        self.archive.menu('details'+g['id'],[('Системная защита NTFS',lambda:self.system_protect(g)),
+                                             ('Умная защита',lambda:self.convert(g)),
                                              ('Подробнее' if g['missed'] else 'Снять запрет',lambda:self.details(g))])
 
     def convert(self,g):
@@ -705,7 +753,7 @@ class Panel:
 
     def local(self,key,act,destination=None):
         def execute():
-            label={'convert':'Копия зашифрована. Наблюдение включено.','forget':'Правило снято','pause':'Через 5 минут LIMIT снова проверит папку.',
+            label={'system':'Запрет NTFS действует и после выхода из LIMIT.','convert':'Копия зашифрована. Наблюдение включено.','forget':'Правило снято','pause':'Через 5 минут LIMIT снова проверит папку.',
                    'export':'ZIP сохранён','update':'Копия обновлена'}.get(act,'Список обновлён')
             self.run(lambda:self.app.folders.local_action(key,act,authorized=True,destination=destination),
                      lambda _:self.notify(self.t(label)))
@@ -833,7 +881,7 @@ class Panel:
         text=('Нужна проверка защиты' if issue else 'Есть папки на паузе' if paused else
               'Папки ещё не выбраны' if not self.records else 'В папках пока нет файлов' if not count else 'Защита папок работает')
         self.tray.update('OLYMPUS LIMIT · '+t(text)+' · '+t('Файлы')+' '+str(count))
-        version=(t.code,self.tab,self.notice,warning,[(r['id'],r['files'],r['observed'],r['alert'],r['missed'],r['waiting'],
+        version=(t.code,self.tab,self.notice,warning,[(r['id'],r['files'],r['observed'],r['alert'],r['system'],r['system_ok'],r['missed'],r['waiting'],
                  max(0,math.ceil(r['paused']-time.monotonic()))) for r in self.records])
         if self.tab!='folders' and self.state and self.state[:3]==version[:3]:
             return
@@ -866,7 +914,7 @@ class Panel:
         self.show()
         if self.busy or self.modal:
             return
-        if self.prompt('Остановить LIMIT?',self.t('Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?'),
+        if self.prompt('Остановить LIMIT?',self.t('Системный запрет NTFS сохранится. Остальные блокировки и наблюдение остановятся. Выйти из LIMIT?'),
                        accept='Полностью выйти…',danger=True) is not None:
             self.authorize(self.shutdown)
 

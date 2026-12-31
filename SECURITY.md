@@ -6,9 +6,16 @@ This Windows pilot is intended for evaluation with test files. Keep a separate, 
 
 Use [GitHub private vulnerability reporting](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/security/advisories/new) when available. Include the version, Windows build, expected behaviour and an example with synthetic files. Do not post passwords, production databases, paths containing personal information or real customer documents.
 
+## Persistent NTFS mode
+
+- This opt-in setting adds one explicit deny ACE to a verified personal folder. It targets the current user's SID with object and container inheritance. The mask covers file write and append, write attributes and extended attributes, deletion, creating child objects and deleting children. Reading, changing permissions, ownership and other accounts' access are untouched. See [Windows file access rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights) and [Windows permission inheritance](https://learn.microsoft.com/en-us/windows/win32/secauthz/automatic-propagation-of-inheritable-aces).
+- Eligibility requires a local NTFS folder, its verified identity and owner, ordinary permissions and a complete bounded scan. Explicit child permissions, links and busy files can prevent activation. The app checks the resulting deny entry on every scanned object. Changes to ACLs are not atomic across an entire tree. Do not use shared or actively changing trees. Windows can normalize inheritance flags during propagation.
+- The encrypted local rule file stores the original root DACL and an operation state before modification. Removal checks the account and directory identity and removes only the matching explicit deny from the live DACL. A pending or incomplete operation stays visible for review. Keep the profile until removal is verified. Older releases do not understand the NTFS rule format.
+- The restriction persists after process exit. It does not revoke existing handles, prevent reading or copying, stop a different account or prevent the owner or an administrator from changing ACLs. Parent permissions can allow the root itself to be renamed. Owner approval is a UI control. It cannot enforce a password on Windows permission changes. Retain independent backups.
+
 ## Trust boundaries
 
-- Folder guards deny conflicting file opens on the same Windows machine. They apply after the process has acquired each file. They do not stop local administrators, terminate other processes, or keep a folder locked while Windows is signed out. Exiting LIMIT releases the handles.
+- In-process folder guards deny conflicting file opens on the same Windows machine. They apply after the process has acquired each file. They do not stop local administrators, terminate other processes, or keep a folder locked while Windows is signed out. Exiting LIMIT releases the handles.
 - The current user's Windows profile, desktop and installation directory must be trusted. DPAPI stores selected folder paths and filesystem identities for that user. Other processes running as that user may also access those settings.
 - The SQLCipher database and its backups require the owner's password. The application does not encrypt original Windows files or exported ZIP files in place.
 - Desktop and sign-in modes use native controls with in-process operations. They do not start a web server. The explicit developer flag `--headless` starts an IPv4 loopback server without a desktop folder picker. Never expose it to a network.

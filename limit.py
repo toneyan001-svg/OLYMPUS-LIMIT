@@ -1,4 +1,4 @@
-"""OLYMPUS LIMIT 0.6.0 (local Windows pilot)."""
+"""OLYMPUS LIMIT 0.7.0 (local Windows pilot)."""
 import argparse
 import json
 import logging
@@ -17,7 +17,7 @@ from http import HTTPStatus
 from waitress import create_server
 from vault import Vault, Problem, require, verify, log, MIB
 
-VERSION="0.6.0"
+VERSION="0.7.0"
 STATIC=Path(__file__).resolve().parent/'static'
 ASSETS={'/':('index.html','text/html; charset=utf-8'),'/mark.svg':('mark.svg','image/svg+xml'),
         '/vault.svg':('vault.svg','image/svg+xml'),'/strings.json':('strings.json','application/json; charset=utf-8'),

@@ -12,6 +12,7 @@ import time
 import zipfile
 from rules import RuleBook, MAX_RULES
 from smart import Monitor, Recovery
+import ntfs
 from vault import Problem, require, verify, log, sha, capacity, rows, MIB
 
 kernel=ct.WinDLL('kernel32',use_last_error=True)
@@ -275,6 +276,84 @@ class FolderService:
                 self._trip(key,alert)
             return key
 
+    def system_local(self,selection):
+        """Create a new user-confirmed NTFS rule from a native selection only."""
+        require(self.book is not None and self.pick is not None,'Выбор папки доступен в настольной версии.')
+        path,identity=selection
+        path=validate_root(path,self.vault.path)
+        with self.mutex:
+            self._room(path)
+            key=secrets.token_hex(12)
+            self._enable_system(key,dict(path=str(path),identity=identity,quick=True))
+            return key
+
+    def _enable_system(self,key,record):
+        require(self.book and record.get('quick') and not record.get('smart') and 'ntfs' not in record)
+        path=validate_root(record['path'],self.vault.path)
+        original=self.rules
+        guard=Guard(path)
+        try:
+            guard.dirs[path]=pin(path,True)
+            require(root_identity(guard)==record['identity'],'Папка изменилась. Выбери её ещё раз.')
+            guard.scan()
+            undo=ntfs.prepare(guard)
+            self.start_watcher()
+            # Durably record exactly what will change before applying Windows permissions.
+            self.save_rules({**original,key:{**record,'ntfs':undo}})
+            try:
+                ntfs.apply(guard,undo)
+                self.save_rules({**original,key:{**record,'ntfs':{**undo,'phase':'active'}}})
+            except BaseException:
+                try:
+                    ntfs.remove(guard,undo)
+                    self.save_rules(original)
+                except Exception:
+                    self.waiting[key]=ntfs.PARTIAL
+                    if key in self.guards:
+                        self.waiting.pop(key,None)
+                        self.guards[key].issue(path,ntfs.PARTIAL)
+                    raise Problem(ntfs.PARTIAL) from None
+                raise
+            previous=self.guards.get(key)
+            self.guards[key]=guard
+            if previous:
+                previous.close()
+        except BaseException as exc:
+            guard.close()
+            if isinstance(exc,Problem) or not isinstance(exc,Exception):
+                raise
+            raise Problem(ntfs.UNSUPPORTED) from None
+
+    def _disable_system(self,key,*,forget):
+        record=self.rules[key]
+        require(key in self.guards,ntfs.CHANGED)
+        g=self.guards[key]
+        require(root_identity(g)==record['identity'],ntfs.CHANGED)
+        undo=record['ntfs']
+        # Always leave an actionable record until removal and verification succeed.
+        self.save_rules({**self.rules,key:{**record,'ntfs':{**undo,'phase':'removing'}}})
+        try:
+            ntfs.remove(g,undo)
+            new=dict(self.rules)
+            if forget:
+                del new[key]
+            else:
+                new[key]={k:v for k,v in record.items() if k!='ntfs'}
+            self.save_rules(new)
+        except Exception as exc:
+            g.issue(g.root,ntfs.PARTIAL)
+            if isinstance(exc,Problem):
+                raise
+            raise Problem(ntfs.PARTIAL) from None
+        if forget:
+            self.guards.pop(key).close()
+        return record['path']
+
+    def _verify_system(self,key,g):
+        rec=self.rules[key].get('ntfs')
+        if rec and (rec['phase']!='active' or not ntfs.verified(g,rec)):
+            g.issue(g.root,ntfs.UNVERIFIED)
+
     def _convert(self,key):
         # Hold the original locks until both the recovery point and new rule are durable.
         require(key in self.guards and not self.rules[key].get('smart'),'Проверь защиту папок')
@@ -418,6 +497,7 @@ class FolderService:
                             self._trip(key,alert)
                     else:
                         g.scan()
+                        self._verify_system(key,g)
                         self.guards[key]=g
                     self.waiting.pop(key,None)
                 except BaseException as e:
@@ -435,9 +515,10 @@ class FolderService:
                 if time.monotonic()<deadline:
                     continue
                 deadline=time.monotonic()+4
-                for g in self.guards.values():
+                for key,g in self.guards.items():
                     try:
                         g.scan()
+                        self._verify_system(key,g)
                     except Exception:
                         g.issue(g.root,'не удалось завершить обход')
                 if self.waiting or self.paused:
@@ -474,6 +555,7 @@ class FolderService:
                 if monitor:
                     row['checked']=monitor.checked
                 items.append(dict(id=key,**row,quick=rec.get('quick') is True,
+                                  system='ntfs' in rec,system_ok=bool(rec.get('ntfs',{}).get('phase')=='active' and key in self.guards and not row['missed']),
                                   smart=bool(rec.get('smart')),alert=rec.get('alert'),
                                   observed=len(monitor.burst.index) if monitor else 0,
                                   waiting=key in self.waiting,paused=self.paused.get(key,0)))
@@ -546,6 +628,8 @@ class FolderService:
 
     def _remove(self,key):
         require(key in self.rules,'Защита уже снята.',409)
+        if 'ntfs' in self.rules[key]:
+            return self._disable_system(key,forget=True)
         path=self.rules[key]['path']
         smart=self.rules[key].get('smart')
         self.save_rules({k:r for k,r in self.rules.items() if k!=key})
@@ -572,6 +656,16 @@ class FolderService:
                 require(authorized is True,'Нужен владелец.',403)
             if action=='forget':
                 self._remove(key)
+            elif 'ntfs' in self.rules[key]:
+                if action=='retry':
+                    self.restore()
+                elif action=='local_only':
+                    self._disable_system(key,forget=False)
+                else:
+                    raise Problem('Сначала отключи системную защиту.')
+            elif action=='system':
+                require(key in self.guards and not self.rules[key].get('smart'),'Проверь защиту папок')
+                self._enable_system(key,self.rules[key])
             elif self.rules[key].get('smart'):
                 self._smart_action(key,action,destination)
             elif action=='convert':

@@ -50,6 +50,12 @@ def main():
         samples=[smart/(str(i)+'.txt') for i in range(8)]
         for p in samples:
             p.write_bytes(b'original')
+        permanent=base/'System'
+        permanent.mkdir()
+        deep=permanent/'Sub'
+        deep.mkdir()
+        protected=deep/'protected.txt'
+        protected.write_bytes(b'original')
         for repetition in (1,2,3):
             if repetition==3:
                 fresh=Vault(base/'fresh')
@@ -57,6 +63,7 @@ def main():
                 try:
                     manager.protect_local(manager.preview(quick))
                     manager.smart_local(manager.preview(smart))
+                    system_key=manager.system_local(manager.preview(permanent))
                 finally:
                     manager.close()
                     fresh.close()
@@ -90,6 +97,27 @@ def main():
             finally:
                 stop_fixture(proc)
             assert may_write(item)
+            if repetition==3:
+                # There is no LIMIT process, guard or open archive in this test profile now.
+                assert not may_write(protected)
+                assert protected.read_bytes()==b'original'
+                for change in (protected.unlink,lambda:protected.rename(deep/'moved'),lambda:(permanent/'new').touch()):
+                    try:
+                        change()
+                    except PermissionError:
+                        pass
+                    else:
+                        raise AssertionError('NTFS failed after forced process termination')
+                reopened=Vault(fresh.path)
+                manager=FolderService(reopened,lambda _:permanent,persistent=True)
+                try:
+                    assert next(r for r in manager.status() if r['id']==system_key)['system_ok']
+                    manager.local_action(system_key,'forget')
+                finally:
+                    manager.close()
+                    reopened.close()
+                assert may_write(protected) and protected.read_bytes()==b'original'
+                print('NTFS still enforced after forced exit. Verified removal restored access.')
             print(f'Background launch {repetition} restored guard before vault unlock. Shutdown released it.')
 
 if __name__=='__main__':

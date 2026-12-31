@@ -153,6 +153,21 @@ def main():
                 settle()
             assert not app.folders.rules and app.host is None
             print('Smart mode, manual lock, review, owner approval and cancel OK')
+            panel.from_explorer(folder)
+            settle()
+            with patch.object(panel,'prompt',return_value=None):
+                click('system')
+            assert panel.pending and not app.folders.rules
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                click('system')
+            assert panel.records[0]['system_ok']
+            key=panel.records[0]['id']
+            locked()
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                click('action'+key)
+            assert not app.folders.rules
+            item.open('ab').close()
+            print('Native NTFS opt-in, cancel, owner approval and removal OK')
         finally:
             panel.shutdown()
         item.open('ab').close()
