@@ -6,9 +6,21 @@
 
 [Windows x64 release](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md) · [Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
 
-**0.8.0 · Pilot · Русский · English · Հայերեն**
+**0.9.0 · Pilot · Русский · English · Հայերեն**
 
 ![OLYMPUS LIMIT for Windows](docs/overview.png)
+
+## Protection center
+
+Open **Protection center** on the home screen or in **Settings**. Check the selected folder, the most recent automatic backup and any alerts. The scheduled check runs hourly while LIMIT is running. **Check now** reruns it immediately. Folder protection and copy health are separate from the safety of a document’s contents.
+
+![Protection center with a sample folder](docs/center.png)
+
+- **Work on a file** opens a UTF-8 text editor for files up to 1 MiB. Saving creates a separate encrypted version under **Backups**. For other documents, choose **Create working copy** and use a private location outside your protected folders. The working copy is unencrypted. Neither action removes the original rule.
+- **External backups** needs automatic backups enabled. Choose a folder on another local volume, set a unique 12–128 character password and keep it separately. Test **Restore from .limit** to a fresh directory. External files stay on disk until you remove them. Use a separate physical device and keep an offline copy.
+- **Smart protection** can watch an optional visible marker. Change sensitivity for each monitored folder. Alert history stores up to 200 local entries, including the reason, sample paths, lock counts and a possible application if Windows already recorded a matching file access. Treat the application name as a lead only.
+- **Windows Hello** is optional after setting an owner password. Both are requested for sensitive in-app actions. Use the owner password to disable Hello if necessary.
+- **Verify EXE** checks the selected versioned EXE against the adjacent `.exe.sig` using the embedded OLYMPUS project public key. Start with a trusted copy of LIMIT. Verification is offline and never runs the file. This build has no Windows Authenticode certificate.
 
 ## Automatic version history
 
@@ -26,19 +38,21 @@ Choose **Remove protection** to edit again, or **Details → LIMIT only** to kee
 
 ## Quick start
 
-1. Extract the Windows x64 package to a stable location. Quit older versions from the notification area first. Run the EXE as a normal user. This pilot is unsigned. Check the SHA-256 manifest and keep Windows security controls enabled.
+1. Extract the Windows x64 package to a stable location. Quit older versions from the notification area first. Run the EXE as a normal user. This pilot lacks a Windows Authenticode signature. Check the SHA-256 manifest and keep Windows security controls enabled.
 2. Close your editors. Click **Choose folder**, select a local test folder and click **Read-only files** to deny writes, or **Smart protection** to keep editing. Check for skipped files.
 3. Click **Pause for 5 minutes** to edit files. Save and close your editor. LIMIT retries at the end of the pause. **Resume** retries immediately. If the folder was replaced, select it again after removing the old rule.
 4. Closing the window keeps locks active in the tray. A full exit stops monitoring and releases process locks. NTFS rules remain. You can enable **Start when I sign in to Windows** in Settings. Folder identity is checked before restoring each rule.
 5. **Vault** is optional. Use it for encrypted copies, version history and password-controlled folder rules. Original files on disk and exported ZIPs stay unencrypted. Keep independent backups.
 
-**Smart protection** also keeps a separate manual recovery point. It watches for 5 changed files, 3 disappearances, 3 emptied files or 3 sharp size drops within 10 seconds. It also watches for 12 distinct changes in 60 seconds and complete document loss in very small folders. Brief gaps during a save can clear before an alert. Detection is reactive. Initial writes may succeed and legitimate batch edits can trigger it. Removing a smart rule deletes its manual recovery point and retains the automatic history.
+**Smart protection** also keeps a separate manual recovery point. By default it watches for 5 changed files, 3 disappearances, 3 emptied files or 3 sharp size drops within 10 seconds. It also watches for 12 distinct changes in 60 seconds and complete document loss in very small folders. Brief gaps during a save can clear before an alert. Detection is reactive. Initial writes may succeed and legitimate batch edits can trigger it. Removing a smart rule deletes its manual recovery point and retains the automatic history.
 
-Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.8 profiles in earlier releases.
+Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.9 profiles in earlier releases.
 
 ![NTFS protection with a test folder](docs/folders.png)
 
 ## Արագ մեկնարկ
+
+**Պաշտպանության կենտրոնում** կարող ես ստուգել պանակն ու վերջին ավտոմատ պատճենը, կարգավորել զգայունությունը և բացել ահազանգերի մատյանը։ Տեքստի խմբագրիչը պահում է առանձին գաղտնագրված տարբերակ։ Աշխատանքային պատճենը գաղտնագրված չէ։ Արտաքին պատճենների համար ընտրիր այլ սկավառակ և պահիր գաղտնաբառն առանձին։ Փորձիր վերականգնել .limit ֆայլը նոր պանակում։ Windows Hello-ն միացնելուց առաջ սահմանիր սեփականատիրոջ գաղտնաբառը։ EXE-ի ստուգումն օգտագործում է նախագծի առանձին .sig ստորագրությունը։
 
 **Պատճեններ** բաժնում պահվում են առաջին և վերջին չորս տարբերակները։ Խելացի ռեժիմում գործառույթն ինքնաշխատ է։ Մյուս պանակների համար այն միացրու առանձին։ 30 վայրկյան առանց նոր փոփոխության անցնելուց հետո խելացի ռեժիմը ստուգում է պանակը։ Ահազանգի դեպքում պատճենումը դադարում է։ Ընտրիր տարբերակը և սեղմիր **Վերականգնել**։ Ֆայլերը կպահվեն նոր պանակում։ Պահիր առանձին պատճեն այլ կրիչում։
 
@@ -52,7 +66,37 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 ## Руководство на русском
 
-В версии 0.8.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+В версии 0.9.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+
+## Центр защиты
+
+Открой **Центр защиты** на главном экране или в настройках. Если папок несколько, укажи нужную. Раз в час LIMIT проверяет состояние правил, свободное место и читаемость последней автоматической копии. Кнопка **Проверить сейчас** запускает проверку сразу. При проблеме с диском посмотри сообщение рядом с выбранной папкой.
+
+**Работать с файлом → Изменить текст в LIMIT** позволяет открыть текст UTF-8 до 1 МиБ. Кнопка **Сохранить версию** создаёт отдельную зашифрованную запись в разделе **Копии** и сразу показывает её. Нажми **Восстановить**, чтобы получить файл в новой папке. Оригинал останется под защитой. Перед сохранением LIMIT сверит исходное содержимое. Внешнее копирование папки не включает отдельные правки редактора.
+
+Для других форматов выбери **Создать рабочую копию**. Укажи безопасное место вне защищённых папок. Рабочий файл доступен для записи и не зашифрован. Правки не переносятся автоматически в оригинал.
+
+## Копия на другом диске
+
+1. В разделе **Копии** включи автоматическое копирование для нужной папки. Подключи отдельный диск. На нём выбери обычный каталог без ссылок. Разные буквы томов могут принадлежать одному физическому устройству.
+2. В центре защиты открой **Внешние копии → Подключить диск**. Придумай отдельный пароль из 12–128 символов и сохрани его в безопасном месте. Без него восстановить архив на другом ПК нельзя.
+3. LIMIT запишет зашифрованный файл `.limit` и проверит запись. При изменениях копируется последняя доступная версия. Если носитель отсутствует, программа повторит попытку примерно через минуту. Пропущенные промежуточные версии на диск не переносятся. При тревоге новые копии приостанавливаются. Внешние файлы не удаляются автоматически. Следи за местом.
+4. Для проверки открой **Внешние копии → Восстановить из .limit**, укажи файл, пароль и папку назначения на локальном диске. Проверь восстановленные документы. Они будут расшифрованы в отдельную новую папку. Этот способ работает и без исходного профиля LIMIT.
+5. **Отключить диск** прекращает копирование в выбранный каталог. Уже сохранённые файлы остаются. Храни хотя бы один экземпляр на отключённом носителе.
+
+## Датчик и журнал
+
+В умном режиме можно добавить видимый текстовый файл с именем `LIMIT-Sensor-…txt`. Изменение, удаление или недоступность этого файла вызывает тревогу. После проверки инцидента отключи повреждённый датчик, возобнови наблюдение и при необходимости добавь новый. При отключении LIMIT не удаляет файл.
+
+Чувствительность регулируется отдельно для каждой папки. При высокой чувствительности достаточно двух удалённых, обнулённых или резко уменьшившихся файлов за 10 секунд, трёх изменённых за 10 секунд или семи за минуту. Обычные пороги составляют 3, 5 и 12, низкие — 6, 10 и 24. Датчик реагирует на одно событие при любом уровне.
+
+В **Журнале тревог** сохраняются до 200 последних записей. Там видны причина, примеры путей, количество заблокированных файлов и пропусков. Если Windows уже зарегистрировала подходящее событие доступа к файлу, LIMIT может показать имя программы. Совпадение по пути и времени само по себе не доказывает причину. Программа не меняет политику аудита Windows.
+
+## Подтверждение и проверка обновления
+
+Для Windows Hello сначала включи **Пароль владельца** в настройках. Затем в центре защиты нажми **Windows Hello** и пройди подтверждение в Windows. Для важных действий понадобятся и Windows Hello, и пароль владельца. При потере доступа к Hello его можно отключить паролем владельца.
+
+Скачай ZIP со страницы релиза и распакуй его. В уже установленной доверенной версии 0.9 или новее нажми **Проверить EXE** и выбери новый EXE. Оставь рядом файл с тем же именем и расширением `.sig`. LIMIT проверит версию и подпись проекта без запуска файла. Первую установку сверяй с доверенной публикацией. Подпись проекта не даёт статуса проверенного издателя в Windows.
 
 ## Автоматические резервные копии
 
@@ -170,7 +214,7 @@ SQLCipher 4 шифрует страницы базы и резервных ко�
 
 ## Сборка из исходников
 
-При наличии собственного сертификата подписи кода в CurrentUser/My скрипт build.ps1 принимает параметры `-SigningThumbprint` и `-TimestampServer` вместе. Используй адрес службы меток времени своего центра сертификации. Сборка проверяет сертификат, издателя и наличие метки времени. Без указания этих параметров EXE остаётся неподписанным. Публичный выпуск 0.8.0 не подписан. Для проверки истории запусти `python tests/history_drill.py`.
+При наличии собственного сертификата подписи кода в CurrentUser/My скрипт build.ps1 принимает параметры `-SigningThumbprint` и `-TimestampServer` вместе. Используй адрес службы меток времени своего центра сертификации. Сборка проверяет сертификат, издателя и наличие метки времени. Без указания этих параметров EXE остаётся неподписанным. Для выпуска 0.9.0 доступна отдельная подпись проекта .sig. Для проверки истории запусти `python tests/history_drill.py`.
 
 Проверено на Windows x64 с Python 3.14.11. Команды выполняются из папки исходников.
 

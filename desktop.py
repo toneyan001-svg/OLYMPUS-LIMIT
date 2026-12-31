@@ -14,6 +14,8 @@ from pathlib import Path
 from vault import Problem
 from archive_ui import ArchiveUI
 from history_ui import HistoryUI
+from history import UNAVAILABLE
+from center_ui import Center,CENTER
 from integration import Explorer,consume,restart_on_crash
 from smart import REASONS
 
@@ -158,6 +160,7 @@ class Panel:
         self.records=[]
         self.archive=ArchiveUI(self)
         self.copies=HistoryUI(self)
+        self.center=Center(self)
         root.title('OLYMPUS LIMIT')
         root.configure(bg=BG)
         root.resizable(False,False)
@@ -267,7 +270,7 @@ class Panel:
             c.create_oval(a,b,a+2*r,b+2*r,fill=color,outline='')
 
     def button(self,key,x,y,w,text,fn,kind='normal',icon='',h=38):
-        surface='card' if self.tab=='copies' and 160<=y<=575 else 'bar' if y<80 else 'hero' if 255<=y<=265 and x<530 else 'card' if (self.tab=='folders' and y>370) or (self.tab=='settings' and y<480) else ''
+        surface='card' if (self.tab=='copies' and 160<=y<=575) or (self.tab=='center' and 155<=y<=521) else 'bar' if y<80 else 'hero' if 255<=y<=265 and x<530 else 'card' if (self.tab=='folders' and y>370) or (self.tab=='settings' and y<480) else ''
         btn=ttk.Button(self.canvas,text=text,style=surface+kind+'.TButton',command=fn,cursor='hand2')
         if icon:
             btn.configure(image=self.pictures[icon,2 if kind=='primary' else 0 if kind=='chosen' else 1],
@@ -307,6 +310,8 @@ class Panel:
             self.folders_page()
         elif self.tab=='copies':
             self.copies.draw()
+        elif self.tab=='center':
+            self.center.draw()
         elif self.tab=='settings':
             self.preferences()
         else:
@@ -320,7 +325,7 @@ class Panel:
             if self.links:
                 self.text(865,630,t('Автозапуск включён' if self.onlogin.get() else 'Автозапуск выключен'),13,MUTED,anchor='ne')
             else:
-                self.text(865,630,'OLYMPUS LIMIT   /   0.8.0',13,MUTED,anchor='ne')
+                self.text(865,630,'OLYMPUS LIMIT   /   0.9.0',13,MUTED,anchor='ne')
         if focus in self.buttons:
             self.buttons[focus].focus_set()
 
@@ -362,9 +367,9 @@ class Panel:
             if not warning and len(records)<4:
                 self.button('choose',59,261,225,t('Добавить папку'),self.choose,'primary','add',45)
                 if any(g['quick'] for g in records):
-                    self.button('openCopies',295,261,208,t('Резервные копии'),lambda:self.navigate('copies'),'chosen',h=45)
+                    self.button('center',295,261,208,t(CENTER),lambda:self.navigate('center'),'chosen',h=45)
             elif not warning:
-                self.text(61,270,t('Одновременно можно держать до 4 папок.'),14,MUTED)
+                self.button('center',59,261,225,t(CENTER),lambda:self.navigate('center'),'chosen',h=45)
         if not records or self.pending:
             self.text(34,354,t('Как это работает'),18,WHITE,True)
             self.rect(32,394,840,197)
@@ -440,6 +445,7 @@ class Panel:
     def preferences(self):
         t=self.t
         self.title(33,103,t('Настройки'))
+        self.button('center',630,99,242,t(CENTER),lambda:self.navigate('center'),'chosen')
         options=[
             ('login','device','Запускать при входе в Windows','После входа LIMIT проверит выбранные папки в фоне.',self.onlogin.get(),self.configure_login),
             ('shell','folder','Меню Проводника','Правый клик по папке → OLYMPUS LIMIT. Режим выбираешь в программе.',self.shell_on,self.configure_shell),
@@ -454,7 +460,7 @@ class Panel:
                 self.button(key,680,y+25,165,t('Выключить' if enabled else 'Включить'),fn,'chosen' if enabled else 'normal')
         self.text(36,455,t('Границы защиты'),15,AMBER,True)
         self.text(36,481,t('После полного выхода остаётся только системный запрет NTFS. Обычные блокировки и наблюдение приостанавливаются.'),14,MUTED,width=815)
-        self.text(35,553,'OLYMPUS LIMIT    /    0.8.0',14,MUTED,True)
+        self.text(35,553,'OLYMPUS LIMIT    /    0.9.0',14,MUTED,True)
         self.button('quit',637,545,235,t('Полностью выйти…'),self.quit,'red')
 
     def sync_login(self):
@@ -469,6 +475,14 @@ class Panel:
                 self.notify(self.t('Проверь ярлык в автозагрузке'))
 
     def authorize(self,callback,*,toggle=False):
+        if self.app.folders.safety.state['hello']:
+            if toggle:
+                return self.error(Problem('Сначала отключи Windows Hello в центре защиты.'))
+            self.center.challenge(lambda:self.password(callback))
+        else:
+            self.password(callback,toggle=toggle)
+
+    def password(self,callback,*,toggle=False):
         protected=self.app.folders.control
         if not protected and not toggle:
             callback()
@@ -876,10 +890,12 @@ class Panel:
             self.quit()
 
     def redraw(self):
-        if self.busy:
+        if self.busy or self.closed:
             return
         t=self.t
-        if not self.app.folders.mutex.acquire(blocking=False):
+        if not self.app.folders.mutex.acquire(timeout=.045):
+            if self.state is None and not self.closed:
+                self.root.after(75,self.redraw)
             return
         try:
             self.records=self.app.folders.status()
@@ -890,19 +906,21 @@ class Panel:
         if alarms-self.reported:
             self.tray.alert()
         self.reported=alarms
-        backups={g['id'] for g in self.records if g['backup_error']}
+        safety=self.app.folders.safety
+        backups={g['id'] for g in self.records if g['backup_error'] or g['id'] in safety.disk or
+                 safety.report.get(g['id'],(0,''))[1]==UNAVAILABLE}
         if backups-self.backup_notices:
             self.tray.alert('Проверь копирование')
         self.backup_notices=backups
-        issue=warning or alarms or any(r['missed'] or r['backup_error'] for r in self.records)
+        issue=warning or alarms or backups or safety.fault or any(r['missed'] or r['backup_error'] for r in self.records)
         paused=any(r['paused'] for r in self.records)
         count=sum(r['files']+r['observed'] for r in self.records)
         text=('Нужна проверка защиты' if issue else 'Есть папки на паузе' if paused else
               'Папки ещё не выбраны' if not self.records else 'В папках пока нет файлов' if not count else 'Защита папок работает')
         self.tray.update('OLYMPUS LIMIT · '+t(text)+' · '+t('Файлы')+' '+str(count))
-        version=(t.code,self.tab,self.notice,warning,self.app.folders.history_revision,[(r['id'],r['files'],r['observed'],r['alert'],r['system'],r['system_ok'],r['auto'],r['backup_error'],r['missed'],r['waiting'],
+        version=(t.code,self.tab,self.notice,warning,safety.revision,self.app.folders.history_revision,[(r['id'],r['files'],r['observed'],r['alert'],r['system'],r['system_ok'],r['auto'],r['backup_error'],r['missed'],r['waiting'],
                  max(0,math.ceil(r['paused']-time.monotonic()))) for r in self.records])
-        if self.tab not in ('folders','copies') and self.state and self.state[:3]==version[:3]:
+        if self.tab not in ('folders','copies','center') and self.state and self.state[:3]==version[:3]:
             return
         if self.state!=version:
             self.state=version

@@ -18,7 +18,9 @@ from vault import MIB, Problem, require
 
 INTERVAL=10
 MAX_BYTES=64*MIB
+LEVELS={'high':(2,3,7),'normal':(3,5,12),'low':(6,10,24)}
 REASONS={
+    'marker':'Контрольный файл изменён или удалён',
     'manual':'Запрет записи включён вручную',
     'removed':'Массовое удаление или переименование',
     'empty':'Несколько файлов обнулены',
@@ -33,7 +35,8 @@ REASONS={
 
 class Burst:
     """Count distinct, previously present paths. Repeated saves do not inflate counts."""
-    def __init__(self,index):
+    def __init__(self,index,level='normal'):
+        self.level=level
         self.index=index
         self.events=deque()
         self.transient={}
@@ -58,7 +61,7 @@ class Burst:
         self.index=current
         # Ignore short gaps in replace-on-save operations. A surviving non-empty
         # document also prevents a rename from looking like a complete loss.
-        live=any(v[0] and k not in self.transient for k,v in current.items())
+        live=any(v[0] and k!=getattr(self,"marker",None) and k not in self.transient for k,v in current.items())
         if live:
             self.loss=None
         elif self.loss:
@@ -72,8 +75,9 @@ class Burst:
             self.events.popleft()
         if removed or changed:
             self.events.append((now,removed,emptied,removed|changed,shrunk))
-        for i,why,threshold,seconds in ((1,'removed',3,INTERVAL),(2,'empty',3,INTERVAL),
-                (4,'shrink',3,INTERVAL),(3,'changes',5,INTERVAL),(3,'slow',12,60)):
+        loss,fast,slow=LEVELS[self.level]
+        for i,why,threshold,seconds in ((1,'removed',loss,INTERVAL),(2,'empty',loss,INTERVAL),
+                (4,'shrink',loss,INTERVAL),(3,'changes',fast,INTERVAL),(3,'slow',slow,60)):
             paths=set()
             for entry in reversed(self.events):
                 if now-entry[0]>=seconds:
@@ -239,10 +243,11 @@ class Monitor:
             for handle in pins:
                 close_native(handle)
 
-    def start(self,previous=None):
+    def start(self,previous=None,level="normal"):
         now=time.monotonic()
         current=self.index()
-        self.burst=Burst(current if previous is None else previous)
+        self.burst=Burst(current if previous is None else previous,level)
+        self.sensor=None
         self.next_poll=now+3
         return self.burst.observe(current,now)
 
@@ -265,6 +270,10 @@ class Monitor:
         except FileNotFoundError:
             # A normal atomic save can race a listing. Retry with a fresh enumeration.
             current=self.index()
+        if self.sensor:
+            alert=self.sensor()
+            if alert:
+                return alert
         if current!=self.burst.index:
             self.last_change=now
         return self.burst.observe(current,now)

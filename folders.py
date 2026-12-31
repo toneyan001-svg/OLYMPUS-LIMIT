@@ -12,6 +12,7 @@ import time
 import zipfile
 from rules import RuleBook, MAX_RULES
 from smart import Monitor, Recovery
+from safety import Safety
 from history import History,UNAVAILABLE
 
 QUIET=30
@@ -62,12 +63,26 @@ def root_identity(g):
     return ''.join(f'{v:08x}' for v in (info.volume,info.index_hi,info.index_lo,
                                         info.created.dwHighDateTime,info.created.dwLowDateTime))
 
-def validate_root(value,private):
+def read_pinned(path,limit):
+    h,n=pin(path,False)
+    try:
+        require(n<=limit,'Файл слишком большой.')
+        fd=msvcrt.open_osfhandle(h,os.O_RDONLY|os.O_BINARY)
+    except BaseException:
+        close_native(h)
+        raise
+    with os.fdopen(fd,'rb') as f:
+        raw=f.read(n+1)
+    require(len(raw)==n,'Файл изменился во время чтения. Повтори операцию.')
+    return raw
+
+
+def validate_root(value,private,*,external=False):
     require(value,'Папка не выбрана.')
     path=Path(value)
     require(path.is_absolute() and len(path.drive)==2 and path.drive[1]==':' and len(path.parts)>1
             and not any(x in ('.','..') or ':' in x for x in path.parts[1:])
-            and drive_type(path.anchor)==3, 'Выбери отдельную папку на локальном диске.')
+            and drive_type(path.anchor) in ((2,3) if external else (3,)), 'Выбери отдельную папку на локальном диске.')
     # Check each ancestor before walking. Never traverse junctions, symlinks or network roots.
     for parent in reversed([path,*path.parents][:-1]):
         require(not (parent.lstat().st_file_attributes & REPARSE),'Точки повторного анализа и облачные ссылки не поддерживаются.')
@@ -208,6 +223,7 @@ class FolderService:
         self.book=RuleBook(vault.path) if persistent else None
         self.warning=''
         self.rules={}
+        self.safety=Safety(self)
         self.waiting={}
         # Pauses are deliberately session-only. Restart always retries.
         self.paused={}
@@ -258,7 +274,8 @@ class FolderService:
             else:
                 point.read()
                 previous=point.checkpoint()
-            alert=monitor.start(previous)
+            alert=monitor.start(previous,self.safety.option(key).get('level','normal'))
+            alert=self.safety.sensor(key,monitor) or alert
             self.monitors[key]=monitor
             return alert
         except BaseException:
@@ -396,6 +413,7 @@ class FolderService:
             guard.scan()
         except Exception:
             guard.issue(guard.root,'не удалось завершить обход')
+        self.safety.log(key,alert,guard)
         alert['examples']=[s[-130:] for s in alert['examples'][:4]]
         updated={**self.rules,key:{**self.rules[key],'alert':alert}}
         try:
@@ -447,7 +465,8 @@ class FolderService:
                 fresh.dirs[fresh.root]=pin(fresh.root,True)
                 require(root_identity(fresh)==self.rules[key]['identity'],'Папка изменилась. Выбери её ещё раз.')
                 monitor=Monitor(fresh)
-                monitor.start()
+                monitor.start(level=self.safety.option(key).get('level','normal'))
+                require(not self.safety.sensor(key,monitor),'Сначала отключи повреждённый контрольный файл в центре защиты.')
                 point.checkpoint(monitor.burst.index)
                 record=dict(self.rules[key])
                 del record['alert']
@@ -507,6 +526,8 @@ class FolderService:
                         generation==getattr(source,'last_change',0),'Папка изменилась во время копирования. Повтори попытку.')
             saved=self.history.store(prepared)
             with self.mutex:
+                if saved:
+                    self.safety.due.pop(key,None)
                 self.last_backup[key]=time.monotonic()
                 self.backup_errors.pop(key,None)
                 self.history_revision+=1
@@ -541,7 +562,12 @@ class FolderService:
 
     def _copy_worker(self):
         while not self.stop_event.wait(2):
-            self.backup_tick()
+            try:
+                self.backup_tick()
+                self.safety.tick()
+            except Exception:
+                self.safety.fault=UNAVAILABLE
+                self.history_revision+=1
 
     def copies_action(self,key,act,*,uid=None,destination=None,authorized=False):
         require(self.book is not None and self.pick is not None,'Выбор папки доступен в настольной версии.')

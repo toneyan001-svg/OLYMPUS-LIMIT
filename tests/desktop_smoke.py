@@ -35,7 +35,7 @@ def main():
         def settle():
             until=time.monotonic()+30
             root.update()
-            while panel.busy and time.monotonic()<until:
+            while (panel.busy or (panel.state is None and not panel.closed)) and time.monotonic()<until:
                 root.update()
                 time.sleep(.01)
             root.update()
@@ -60,6 +60,8 @@ def main():
                 assert app.ready()['language']==code
                 assert panel.buttons['choose']['text'].strip()==label
                 click('settings')
+                click('center')
+                assert 'external' in panel.buttons and 'verify' in panel.buttons
                 click('folders')
             with patch('desktop.filedialog.askdirectory',return_value=''):
                 click('choose')
@@ -71,6 +73,27 @@ def main():
             item.open('ab').close()
             click('hy')
             click('protect')
+            click('center')
+            click('check')
+            assert app.folders.safety.report
+            assert panel.buttons['marker'].instate(['disabled'])
+            def save_draft():
+                win=panel.modal
+                if win:
+                    for child in win.winfo_children():
+                        if child.winfo_class()=='Text':
+                            child.insert('end',' example')
+                        if child.winfo_class()=='TButton' and child['style']=='primary.TButton':
+                            child.invoke()
+                            return
+                root.after(30,save_draft)
+            with patch('center_ui.filedialog.askopenfilename',return_value=str(item)):
+                root.after(40,save_draft)
+                panel.center.select(panel.records[0]['id'],panel.records[0],True)
+                settle()
+            assert panel.tab=='copies' and panel.copies.key.startswith('edit-')
+            locked()
+            click('folders')
             assert not v.db.exists() and not app.sessions and app.host is None
             locked()
             key=panel.records[0]['id']
@@ -145,6 +168,13 @@ def main():
             with patch.object(panel,'prompt',return_value=dict(password=pw)):
                 click('control')
             assert app.folders.control and not app.sessions and v.locked
+            click('center')
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]),patch('hello.confirm',return_value=True) as confirmation:
+                click('hello')
+                assert confirmation.called and app.folders.safety.state['hello']
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                click('hello')
+                assert not app.folders.safety.state['hello']
             click('folders')
             with patch.object(panel,'prompt',side_effect=[{},None]):
                 panel.forget_smart(panel.records[0])

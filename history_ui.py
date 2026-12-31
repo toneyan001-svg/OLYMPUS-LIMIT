@@ -3,6 +3,7 @@ from pathlib import Path
 import time
 from tkinter import filedialog,messagebox
 from history import UNAVAILABLE
+from center_ui import EDIT
 
 
 class HistoryUI:
@@ -24,7 +25,7 @@ class HistoryUI:
         for key,path in groups.items():
             caption=self.p.fit(path,590,13,middle=True)
             if not any(g['id']==key for g in self.p.records):
-                caption+='  ·  '+self.t('Без правила')+' '+key[-4:]
+                caption+='  ·  '+self.t(EDIT if key.startswith('edit-') else 'Без правила')+' '+key[-4:]
             items.append((caption,lambda k=key:self.pick(k)))
         self.p.archive.menu('sources',items)
 
@@ -62,7 +63,7 @@ class HistoryUI:
         items=[x for x in self.rows if x['key']==key]
         label=Path(groups[key]).name
         if g is None:
-            label+='  ·  '+t('Без правила')
+            label+='  ·  '+t(EDIT if key.startswith('edit-') else 'Без правила')
         p.button('sources',502,101,370,p.fit(label,302,13,True)+'    ▾',lambda:self.select(groups),icon='folder',h=42)
         p.rect(32,160,840,122)
         blocked=g and (g['alert'] or g['waiting'] or g['paused'] or g['missed'])
@@ -73,7 +74,7 @@ class HistoryUI:
         p.text(87,176,p.fit(t(status),450,16,True),16,amber if blocked or problem else mint,True)
         p.text(56,208,p.fit(groups[key],463,13,middle=True),13,white)
         hint=(problem or ('При тревоге новые копии не создаются.' if blocked else
-              'Сохраняются только изменения. До 64 МиБ на папку.' if g else 'Правило снято. Версии доступны для восстановления.'))
+              'Сохраняются только изменения. До 64 МиБ на папку.' if g else 'Версия сохранена в разделе «Копии».' if key.startswith('edit-') else 'Правило снято. Версии доступны для восстановления.'))
         p.text(56,233,t(hint),13,muted,width=465)
         if g:
             p.button('autosave',537,199,126,t('Выключить' if g['auto'] else 'Включить'),

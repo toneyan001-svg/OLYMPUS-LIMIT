@@ -118,26 +118,33 @@ class History:
 
     @staticmethod
     def checked(db,key,uid):
-        from folders import safe_name
         row=db.execute('SELECT info,body FROM copies WHERE folder=? AND uid=?',(key,uid)).fetchone()
         require(row,BROKEN,404)
         meta=details(key,uid,row[0])
         raw=unseal(key,uid,'zip',row[1])
         require(hashlib.sha256(raw).hexdigest()==meta['digest'],BROKEN)
+        History.validate(raw,meta)
+        return raw
+
+    @staticmethod
+    def validate(raw,meta=None):
+        from folders import safe_name
+        require(len(raw)<=MAX_BYTES+8*MIB,BROKEN)
         try:
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 names=set()
                 for f in z.infolist():
                     name=f.filename
-                    require(safe_name(name) and name.casefold() not in names and
+                    require(f.orig_filename==name and len(name)<=32767 and safe_name(name) and name.casefold() not in names and
                             not any(os.path.isreserved(part) for part in name.split('/')) and
-                            f.compress_type==zipfile.ZIP_STORED and not f.is_dir(),BROKEN)
+                            f.compress_type==zipfile.ZIP_STORED and f.compress_size==f.file_size and not f.is_dir(),BROKEN)
                     names.add(name.casefold())
-                require(0<len(names)==meta['count']<=2000 and
-                        sum(f.file_size for f in z.infolist())==meta['size']<=MAX_BYTES and not z.testzip(),BROKEN)
+                size=sum(f.file_size for f in z.infolist())
+                require(0<len(names)<=2000 and size<=MAX_BYTES and not z.testzip(),BROKEN)
+                if meta:
+                    require(len(names)==meta['count'] and size==meta['size'],BROKEN)
         except (zipfile.BadZipFile,ValueError,RuntimeError):
             raise Problem(BROKEN,409) from None
-        return raw
 
     def read(self,key,uid):
         require(self.path.is_file(),BROKEN)
@@ -151,7 +158,11 @@ class History:
 
     def restore(self,key,uid,parent):
         """Unpack into a brand-new folder. Never overlay the protected tree."""
-        raw=self.read(key,uid)
+        return self.restore_raw(self.read(key,uid),parent)
+
+    @staticmethod
+    def restore_raw(raw,parent):
+        History.validate(raw)
         root=Path(tempfile.mkdtemp(prefix='LIMIT-'+time.strftime('%Y%m%d-%H%M%S')+'-',dir=parent))
         from folders import pin,close_native
         handles={}
