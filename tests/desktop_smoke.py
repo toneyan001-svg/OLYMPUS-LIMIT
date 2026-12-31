@@ -11,14 +11,14 @@ import win32event
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from limit import Picker,Service,Vault,STATIC
 from desktop import Panel,request_show
-from test_ntfs import personal_fixture
+from test_ntfs import create_personal_folder, personal_fixture
 
 
 def main():
     with TemporaryDirectory(dir=Path.cwd().parent) as d:
         base=Path(d)
         folder=base/'Example'
-        folder.mkdir()
+        create_personal_folder(folder)
         item=folder/'example.txt'
         item.write_bytes(b'example')
         personal_fixture(folder,item)

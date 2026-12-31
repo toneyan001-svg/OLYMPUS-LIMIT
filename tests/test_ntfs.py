@@ -10,6 +10,18 @@ from folders import opened
 from limit import Service, Vault, Problem
 
 
+def create_personal_folder(path):
+    """Start an empty fixture with a known inheritable ACL independent of the CI drive."""
+    path.mkdir(exist_ok=False)
+    owner=ntfs.user()
+    acl=ws.ACL()
+    for sid in (owner,ws.CreateWellKnownSid(ws.WinLocalSystemSid),ws.CreateWellKnownSid(ws.WinBuiltinAdministratorsSid)):
+        acl.AddAccessAllowedAceEx(ws.ACL_REVISION,ntfs.INHERIT,0x1f01ff,sid)
+    ws.SetNamedSecurityInfo(str(path),ws.SE_FILE_OBJECT,ws.DACL_SECURITY_INFORMATION |
+                            ws.PROTECTED_DACL_SECURITY_INFORMATION | ws.OWNER_SECURITY_INFORMATION,
+                            owner,None,acl,None)
+
+
 def personal_fixture(*paths):
     """Give only the freshly created test objects the owner of a normal user document.
     Elevated Windows runners may default to the Administrators group as owner.
@@ -29,7 +41,8 @@ class NtfsRule(unittest.TestCase):
         self.base=Path(tmp.name).resolve()
         self.root=self.base/'Personal documents'
         self.child=self.root/'Nested'
-        self.child.mkdir(parents=True)
+        create_personal_folder(self.root)
+        self.child.mkdir()
         self.top=self.root/'First.txt'
         self.doc=self.child/'Second.txt'
         for path in [self.top,self.doc]:

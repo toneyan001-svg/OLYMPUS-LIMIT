@@ -9,7 +9,7 @@ import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from folders import FolderService
 from vault import Vault
-from test_ntfs import personal_fixture
+from test_ntfs import create_personal_folder, personal_fixture
 def stop_fixture(proc):
     # End only the isolated child created by this test, including the one-file loader.
     if proc.poll() is None:
@@ -52,7 +52,7 @@ def main():
         for p in samples:
             p.write_bytes(b'original')
         permanent=base/'System'
-        permanent.mkdir()
+        create_personal_folder(permanent)
         deep=permanent/'Sub'
         deep.mkdir()
         protected=deep/'protected.txt'
