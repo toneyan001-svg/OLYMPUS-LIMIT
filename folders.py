@@ -12,6 +12,10 @@ import time
 import zipfile
 from rules import RuleBook, MAX_RULES
 from smart import Monitor, Recovery
+from history import History,UNAVAILABLE
+
+QUIET=30
+PERIODIC=300
 import ntfs
 from vault import Problem, require, verify, log, sha, capacity, rows, MIB
 
@@ -194,6 +198,13 @@ class FolderService:
         self.mutex=threading.RLock()
         self.stop_event=threading.Event()
         self.worker=None
+        self.copier=None
+        self.copy_lock=threading.Lock()
+        self.history=History(vault.path)
+        self.history_revision=0
+        self.last_backup={}
+        self.retry_at={}
+        self.backup_errors={}
         self.book=RuleBook(vault.path) if persistent else None
         self.warning=''
         self.rules={}
@@ -214,6 +225,9 @@ class FolderService:
             worker=threading.Thread(target=self.watch,name='LIMIT folder coverage',daemon=True)
             worker.start()
             self.worker=worker
+            if self.book:
+                self.copier=threading.Thread(target=self._copy_worker,name='LIMIT encrypted history',daemon=True)
+                self.copier.start()
 
     def save_rules(self,records):
         require(not self.warning,self.warning)
@@ -444,10 +458,133 @@ class FolderService:
                 fresh.close()
                 raise
             self.monitors[key]=monitor
+            self.last_backup.pop(key,None)
             self.guards.pop(key).close()
             return
         if action=='retry' and key in self.waiting:
             self.restore()
+            return
+        raise Problem('Неизвестная команда.')
+
+    def wants_backup(self,rec):
+        return bool(rec.get('quick') and rec.get('auto',rec.get('smart',False)))
+
+    def _source(self,key):
+        rec=self.rules.get(key,{})
+        require(not self.stop_event.is_set() and rec.get('quick') and key not in self.paused
+                and key not in self.waiting and not rec.get('alert'),'Копирование приостановлено.')
+        monitor=self.monitors.get(key)
+        if monitor:
+            require(not monitor.burst.loss,'Копирование приостановлено.')
+            return monitor
+        guard=self.guards.get(key)
+        require(guard and not guard.missed,'Проверь защиту папок')
+        if 'ntfs' in rec:
+            require(rec['ntfs']['phase']=='active' and ntfs.verified(guard,rec['ntfs']),ntfs.UNVERIFIED)
+        return guard
+
+    def backup(self,key,*,automatic=False):
+        # Folder scanning, content reads and DPAPI work run outside the watcher mutex.
+        with self.copy_lock:
+            with self.mutex:
+                self.check_changes(True)
+                source=self._source(key)
+                rec=self.rules[key]
+                if automatic:
+                    require(self.wants_backup(rec),'Копирование приостановлено.')
+                    if key in self.monitors and source.last_change and time.monotonic()-source.last_change<QUIET:
+                        return
+                generation=getattr(source,'last_change',0)
+                path=validate_root(rec['path'],self.vault.path)
+            with opened(path) as frozen:
+                require(not frozen.missed and root_identity(frozen)==rec['identity'],'Проверь защиту папок')
+                files=frozen.capture()
+            prepared=self.history.prepare(key,path,files)
+            del files
+            with self.mutex:
+                self.check_changes(True)
+                require(self.rules.get(key) is rec and self._source(key) is source and
+                        generation==getattr(source,'last_change',0),'Папка изменилась во время копирования. Повтори попытку.')
+            saved=self.history.store(prepared)
+            with self.mutex:
+                self.last_backup[key]=time.monotonic()
+                self.backup_errors.pop(key,None)
+                self.history_revision+=1
+            return saved
+
+    def backup_tick(self):
+        now=time.monotonic()
+        with self.mutex:
+            todo=[]
+            for key,rec in self.rules.items():
+                if not self.wants_backup(rec) or rec.get('alert') or key in self.waiting or key in self.paused:
+                    continue
+                last=self.last_backup.get(key,0)
+                changed=getattr(self.monitors.get(key),'last_change',0)
+                if changed and now-changed<QUIET:
+                    continue
+                if key in self.backup_errors and now-self.retry_at.get(key,0)<60:
+                    continue
+                if not last or now-last>=PERIODIC or changed>last:
+                    todo.append(key)
+        for key in todo:
+            if self.stop_event.is_set():
+                return
+            try:
+                self.backup(key,automatic=True)
+            except Exception as exc:
+                with self.mutex:
+                    if key in self.rules and self.wants_backup(self.rules[key]) and not self.rules[key].get('alert'):
+                        self.backup_errors[key]=str(exc) if isinstance(exc,Problem) else UNAVAILABLE
+                        self.retry_at[key]=time.monotonic()
+                        self.history_revision+=1
+
+    def _copy_worker(self):
+        while not self.stop_event.wait(2):
+            self.backup_tick()
+
+    def copies_action(self,key,act,*,uid=None,destination=None,authorized=False):
+        require(self.book is not None and self.pick is not None,'Выбор папки доступен в настольной версии.')
+        with self.mutex:
+            require(not self.control or authorized is True,'Нужен владелец.',403)
+            if act in ('auto_on','auto_off','now'):
+                rec=self.rules.get(key,{})
+                require(rec.get('quick'),'Проверь защиту папок')
+                if act!='now':
+                    self.save_rules({**self.rules,key:{**rec,'auto':act=='auto_on'}})
+                    self.last_backup.pop(key,None)
+                    self.backup_errors.pop(key,None)
+                    self.history_revision+=1
+                    if act=='auto_off':
+                        return
+            if act in ('restore_version','zip_version'):
+                parent=Path(destination) if act=='restore_version' else Path(destination).parent
+                parent=validate_root(parent,self.vault.path)
+                require(not any(parent.is_relative_to(Path(r['path'])) for r in self.rules.values()),
+                        'Выбери место вне защищённых папок.')
+        if act in ('auto_on','now'):
+            try:
+                return self.backup(key)
+            except Exception as exc:
+                with self.mutex:
+                    self.backup_errors[key]=str(exc) if isinstance(exc,Problem) else UNAVAILABLE
+                    self.retry_at[key]=time.monotonic()
+                    self.history_revision+=1
+                raise
+        if act=='restore_version':
+            return self.history.restore(key,uid,parent)
+        if act=='zip_version':
+            data=self.history.read(key,uid)
+            try:
+                with (parent/Path(destination).name).open('xb') as f:
+                    f.write(data)
+            except FileExistsError:
+                raise Problem('Выбери новое имя файла.') from None
+            return
+        if act=='delete_version':
+            with self.copy_lock:
+                self.history.delete(key,uid)
+                self.history_revision+=1
             return
         raise Problem('Неизвестная команда.')
 
@@ -526,13 +663,15 @@ class FolderService:
 
     def close(self):
         self.stop_event.set()
+        if self.copier and self.copier is not threading.current_thread():
+            self.copier.join()
         with self.mutex:
             self.check_changes(True)
             for key,monitor in self.monitors.items():
                 try:
                     self._point(key).checkpoint(monitor.burst.index)
                 except Exception:
-                    pass
+                    self.warning='Не удалось сохранить состояние наблюдения.'
                 monitor.close()
             self.monitors.clear()
             for g in self.guards.values():
@@ -555,6 +694,7 @@ class FolderService:
                 if monitor:
                     row['checked']=monitor.checked
                 items.append(dict(id=key,**row,quick=rec.get('quick') is True,
+                                  auto=self.wants_backup(rec),backup_error=self.backup_errors.get(key,''),
                                   system='ntfs' in rec,system_ok=bool(rec.get('ntfs',{}).get('phase')=='active' and key in self.guards and not row['missed']),
                                   smart=bool(rec.get('smart')),alert=rec.get('alert'),
                                   observed=len(monitor.burst.index) if monitor else 0,
@@ -656,6 +796,7 @@ class FolderService:
                 require(authorized is True,'Нужен владелец.',403)
             if action=='forget':
                 self._remove(key)
+                self.history_revision+=1
             elif 'ntfs' in self.rules[key]:
                 if action=='retry':
                     self.restore()
@@ -672,6 +813,7 @@ class FolderService:
                 self._convert(key)
             elif action=='pause':
                 require(key in self.guards,'Не удалось открыть папку.')
+                self.last_backup.pop(key,None)
                 self.paused[key]=time.monotonic()+300
                 self.guards.pop(key).close()
             elif action=='resume':

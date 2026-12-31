@@ -23,6 +23,9 @@ REASONS={
     'removed':'Массовое удаление или переименование',
     'empty':'Несколько файлов обнулены',
     'changes':'Массовое изменение файлов',
+    'slow':'Серия изменений за минуту',
+    'shrink':'Несколько файлов резко уменьшились',
+    'loss':'В небольшой папке исчезли или опустели все документы',
     'checks':'Неполная проверка папки',
     'copy':'Не удалось проверить резервную копию',
 }
@@ -33,22 +36,51 @@ class Burst:
     def __init__(self,index):
         self.index=index
         self.events=deque()
+        self.transient={}
+        self.loss=None
+
+    @staticmethod
+    def signal(why,paths):
+        return dict(reason=why,count=len(paths),examples=sorted(paths)[:4],ts=int(time.time()))
 
     def observe(self,current,now):
-        removed=self.index.keys()-current.keys()
-        changed={k for k in self.index.keys() & current.keys() if self.index[k]!=current[k]}
-        emptied={k for k in changed if self.index[k][0] and not current[k][0]}
+        added=current.keys()-self.index.keys()
+        for k in added:
+            if k.rsplit('/',1)[-1].startswith(('~$','.~lock.')) or k.lower().endswith(('.tmp','.swp')):
+                self.transient[k]=now
+        self.transient={k:v for k,v in self.transient.items() if now-v<10}
+        before={k:v for k,v in self.index.items() if k not in self.transient}
+        removed=before.keys()-current.keys()
+        changed={k for k in before.keys() & current.keys() if before[k]!=current[k]}
+        emptied={k for k in changed if before[k][0] and not current[k][0]}
+        shrunk={k for k in changed if before[k][0]>=4096 and current[k][0]*5<=before[k][0]}
+        self.transient={k:v for k,v in self.transient.items() if k in current}
         self.index=current
-        while self.events and now-self.events[0][0]>=INTERVAL:
+        # Ignore short gaps in replace-on-save operations. A surviving non-empty
+        # document also prevents a rename from looking like a complete loss.
+        live=any(v[0] and k not in self.transient for k,v in current.items())
+        if live:
+            self.loss=None
+        elif self.loss:
+            if now-self.loss[0]>=2:
+                return self.signal('loss',self.loss[1])
+        else:
+            lost={k for k in removed|emptied if before[k][0]}
+            if 0<len(lost)<=2:
+                self.loss=(now,lost)
+        while self.events and now-self.events[0][0]>=60:
             self.events.popleft()
         if removed or changed:
-            self.events.append((now,removed,emptied,removed|changed))
-        for i,why,threshold in ((1,'removed',3),(2,'empty',3),(3,'changes',5)):
+            self.events.append((now,removed,emptied,removed|changed,shrunk))
+        for i,why,threshold,seconds in ((1,'removed',3,INTERVAL),(2,'empty',3,INTERVAL),
+                (4,'shrink',3,INTERVAL),(3,'changes',5,INTERVAL),(3,'slow',12,60)):
             paths=set()
-            for entry in self.events:
+            for entry in reversed(self.events):
+                if now-entry[0]>=seconds:
+                    break
                 paths.update(entry[i])
                 if len(paths)>=threshold:
-                    return dict(reason=why,count=len(paths),examples=sorted(paths)[:4],ts=int(time.time()))
+                    return self.signal(why,paths)
         return None
 
 
@@ -73,7 +105,8 @@ class Recovery:
             if tmp:
                 tmp.unlink(missing_ok=True)
 
-    def save(self,files):
+    @staticmethod
+    def pack(files):
         from folders import safe_name
         require(files and len(files)<=2000 and sum(map(len,files.values()))<=MAX_BYTES,
                 'Для одного снимка выбери до 64 МиБ файлов.')
@@ -81,8 +114,11 @@ class Recovery:
         with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
             for name,data in sorted(files.items()):
                 require(safe_name(name),'Недопустимое имя в папке.')
-                z.writestr(name,data)
-        raw=out.getvalue()
+                z.writestr(zipfile.ZipInfo(name),data)
+        return out.getvalue()
+
+    def save(self,files):
+        raw=self.pack(files)
         wrapped=win32crypt.CryptProtectData(raw,self.label,self.context,None,None,1)
         require(len(wrapped)<=MAX_BYTES+8*MIB,'Снимок отменён. Закрой занятые файлы, исключи ссылки и проверь доступ ко всем папкам.')
         require(win32crypt.CryptUnprotectData(wrapped,self.context,None,None,1)==(self.label,raw),
@@ -212,7 +248,7 @@ class Monitor:
 
     def poll(self,force=False):
         now=time.monotonic()
-        ready=force or now>=self.next_poll
+        ready=force or now>=self.next_poll or (self.burst.loss and now-self.burst.loss[0]>=2)
         if self.event is not None:
             try:
                 if win32event.WaitForSingleObject(self.event,0)==win32event.WAIT_OBJECT_0:
@@ -230,5 +266,5 @@ class Monitor:
             # A normal atomic save can race a listing. Retry with a fresh enumeration.
             current=self.index()
         if current!=self.burst.index:
-            self.last_change=int(time.time())
+            self.last_change=now
         return self.burst.observe(current,now)

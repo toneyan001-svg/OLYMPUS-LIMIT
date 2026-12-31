@@ -31,7 +31,7 @@ class RuleBook:
             if type(obj.get('control',False)) is not bool:
                 raise ValueError()
             self.control=obj.get('control',False)
-            if desc!=LABEL or obj['version'] not in (1,2) or not isinstance(records,dict) or len(records)>MAX_RULES:
+            if desc!=LABEL or obj['version'] not in (1,2,3) or not isinstance(records,dict) or len(records)>MAX_RULES:
                 raise ValueError()
             for key,entry in records.items():
                 if not re.fullmatch('[0-9a-f]{24}',key) or not isinstance(entry['path'],str) or not re.fullmatch('[0-9a-f]{40}',entry['identity']):
@@ -40,9 +40,11 @@ class RuleBook:
                     raise ValueError()
                 if type(entry.get('smart',False)) is not bool or (entry.get('smart') and not entry.get('quick')):
                     raise ValueError()
+                if 'auto' in entry and (obj['version']!=3 or not entry.get('quick') or type(entry['auto']) is not bool):
+                    raise ValueError()
                 if 'ntfs' in entry:
                     nt=entry['ntfs']
-                    if not (obj['version']==2 and entry.get('quick') and not entry.get('smart')
+                    if not (obj['version'] in (2,3) and entry.get('quick') and not entry.get('smart')
                             and isinstance(nt,dict) and nt['phase'] in ('pending','active','removing')
                             and isinstance(nt['sid'],str) and nt['sid'].startswith('S-1-')
                             and isinstance(nt['before'],str) and nt['before'].startswith('D:')):
@@ -63,7 +65,7 @@ class RuleBook:
         tmp=None
         try:
             require(len(records)<=MAX_RULES,'Превышен лимит папок.')
-            version=2 if any('ntfs' in r for r in records.values()) else 1
+            version=3 if any('auto' in r for r in records.values()) else 2 if any('ntfs' in r for r in records.values()) else 1
             raw=json.dumps(dict(version=version,folders=records,control=self.control),ensure_ascii=False).encode('utf8')
             blob=win32crypt.CryptProtectData(raw,LABEL,self.entropy,None,None,UI_FORBIDDEN)
             require(len(blob)<=65536,'Имена папок слишком длинные для сохранения.')

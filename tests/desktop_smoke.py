@@ -165,6 +165,24 @@ def main():
             assert panel.records[0]['system_ok']
             key=panel.records[0]['id']
             locked()
+            panel.copies.pick(key)
+            settle()
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                click('autosave')
+            assert panel.records[0]['auto'] and 'recover0' in panel.buttons
+            recovered=base/'restored'
+            recovered.mkdir()
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]), \
+                 patch('history_ui.filedialog.askdirectory',return_value=str(recovered)), \
+                 patch('history_ui.messagebox.showinfo'):
+                click('recover0')
+            assert next(recovered.rglob('example.txt')).read_bytes()==item.read_bytes()
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                click('autosave')
+            assert not panel.records[0]['auto']
+            click('folders')
+            locked()
+            print('Owner-approved automatic copies and native folder recovery OK')
             with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
                 click('action'+key)
             assert not app.folders.rules

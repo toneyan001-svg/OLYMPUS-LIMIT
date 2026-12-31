@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,8 +30,12 @@ jobs:
       - name: Run isolated tests and build Windows binary
         shell: pwsh
         run: .\build.ps1
+      - name: Check desktop actions and restore controls
+        run: python tests/desktop_smoke.py
       - name: Exercise the vault with concurrent writers
         run: python tests/disk_drill.py
+      - name: Verify version rotation after ten profile restarts
+        run: python tests/history_drill.py
       - name: Verify ordinary Windows file locks
         run: python tests/folder_drill.py
       - name: Check logon mode with an isolated fixture

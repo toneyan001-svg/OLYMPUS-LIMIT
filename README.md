@@ -6,9 +6,17 @@
 
 [Windows x64 release](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md) · [Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
 
-**0.7.0 · Pilot · Русский · English · Հայերեն**
+**0.8.0 · Pilot · Русский · English · Հայերեն**
 
 ![OLYMPUS LIMIT for Windows](docs/overview.png)
+
+## Automatic version history
+
+**Backups** keeps the first and four latest versions of each folder in the local Windows profile. Smart protection enables this automatically. For NTFS and regular read-only folders, open **Backups**, choose your folder and select **Turn on**. Check the latest timestamp. After an alert, review the situation before resuming. **Restore** creates a separate directory. A ZIP export is also available. Both outputs contain plaintext.
+
+![Version history with sample documents](docs/backups.png)
+
+LIMIT checks at startup and about every five minutes while running, with an additional check after 30 quiet seconds in smart mode. Matching content is skipped. A busy or incomplete folder can delay a snapshot. Each copy supports up to 2,000 files and 64 MiB. History has a 1 GiB encrypted payload budget. Removing a rule retains its history. Export before moving profiles, reinstalling Windows or deleting any history. Keep an independent offline backup.
 
 ## NTFS protection after exit
 
@@ -24,13 +32,15 @@ Choose **Remove protection** to edit again, or **Details → LIMIT only** to kee
 4. Closing the window keeps locks active in the tray. A full exit stops monitoring and releases process locks. NTFS rules remain. You can enable **Start when I sign in to Windows** in Settings. Folder identity is checked before restoring each rule.
 5. **Vault** is optional. Use it for encrypted copies, version history and password-controlled folder rules. Original files on disk and exported ZIPs stay unencrypted. Keep independent backups.
 
-**Smart protection** stores one encrypted recovery copy per folder using Windows DPAPI, up to 64 MiB and 2,000 files. It tries to block further writes when 5 different files change, 3 disappear or 3 become empty within 10 seconds. Initial changes can get through. Legitimate bulk operations may also trigger alerts. Check **Review**, then **Actions → Save ZIP** to recover to a new file. Unzip separately. Refresh the copy manually after verified edits. Removing the rule deletes its local recovery copy.
+**Smart protection** also keeps a separate manual recovery point. It watches for 5 changed files, 3 disappearances, 3 emptied files or 3 sharp size drops within 10 seconds. It also watches for 12 distinct changes in 60 seconds and complete document loss in very small folders. Brief gaps during a save can clear before an alert. Detection is reactive. Initial writes may succeed and legitimate batch edits can trigger it. Removing a smart rule deletes its manual recovery point and retains the automatic history.
 
-Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.7 profiles in earlier releases.
+Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.8 profiles in earlier releases.
 
 ![NTFS protection with a test folder](docs/folders.png)
 
 ## Արագ մեկնարկ
+
+**Պատճեններ** բաժնում պահվում են առաջին և վերջին չորս տարբերակները։ Խելացի ռեժիմում գործառույթն ինքնաշխատ է։ Մյուս պանակների համար այն միացրու առանձին։ 30 վայրկյան առանց նոր փոփոխության անցնելուց հետո խելացի ռեժիմը ստուգում է պանակը։ Ահազանգի դեպքում պատճենումը դադարում է։ Ընտրիր տարբերակը և սեղմիր **Վերականգնել**։ Ֆայլերը կպահվեն նոր պանակում։ Պահիր առանձին պատճեն այլ կրիչում։
 
 Անձնական պանակն ընտրելուց հետո սեղմիր **NTFS** կամ ընտրիր **Գործողություններ → NTFS համակարգային պաշտպանություն**։ Windows-ը կշարունակի արգելել քո հաշվից գրառումը նաև LIMIT-ի հարկադիր փակումից հետո։ Ֆայլերը կարող ես կարդալ։ Խմբագրելու, ծրագիրը հեռացնելու կամ պանակը տեղափոխելուց առաջ ընտրիր **Հանել պաշտպանությունը**։ Սեփականատերը կամ ադմինիստրատորը կարող է փոխել թույլտվությունները։
 
@@ -42,7 +52,17 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 ## Руководство на русском
 
-В версии 0.7.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+В версии 0.8.0 LIMIT открывается в собственном окне Windows. Выбери **Русский**, **English** или **Հայերեն** вверху окна. Язык сохраняется в профиле LIMIT. Системное окно выбора папки использует язык Windows.
+
+## Автоматические резервные копии
+
+1. Открой вкладку **Копии**. Вверху справа выбери папку. Для умного режима автокопирование включено по умолчанию. Для «Только чтение» и NTFS выбери **Включить**. Для правил из хранилища используй снимки хранилища. Исключай личные и чужие данные, копирование которых не разрешено.
+2. Когда LIMIT работает, он проверяет содержимое при включении, после запуска и примерно каждые пять минут. В умном режиме есть дополнительная проверка после 30 секунд без новых изменений. Пока идёт непрерывное редактирование, запись копии откладывается. Для немедленного сохранения выбери **Создать копию**. Одинаковое с последней версией содержимое повторно не записывается.
+3. На одно правило сохраняются первая версия и четыре последних изменения. По достижении лимита удаляется самая старая промежуточная версия. Предыдущая история сохраняется при ошибке транзакции. Удалить одну версию вручную можно кнопкой **×**. После снятия правила копии остаются в списке **Без правила**. При повторном добавлении папки начинается новая история.
+4. При тревоге или паузе создание копий останавливается. LIMIT не создаёт неполную копию при обнаруженном пропуске. Проверь статус и время последней версии. После ошибки фоновой операции LIMIT повторит попытку примерно через минуту. Во время чтения LIMIT может ненадолго блокировать запись. После полного выхода новые версии не создаются. Системный запрет NTFS продолжает действовать.
+5. Выбери версию и нажми **Восстановить**. Укажи обычную локальную папку вне защищённого дерева. LIMIT проверит целостность и распакует файлы в новую подпапку. Для переноса доступен **ZIP** с новым именем. Восстановленные файлы и ZIP не зашифрованы. При нехватке места в новой папке могут остаться частично выгруженные данные. Сверь версии до замены документов.
+6. Для истории выделяется до 1 ГиБ зашифрованных данных на профиль. Один снимок ограничен 64 МиБ и 2 000 обычных файлов. Пустые папки, альтернативные потоки и права NTFS в копию не входят. При нехватке места освободи диск или перенеси нужные версии на отдельный носитель и удали лишние копии.
+7. История находится в **history.sqlite3** в профиле LIMIT. Содержимое, пути и описания защищены Windows DPAPI для текущей учётной записи. Сам файл, число записей и их размеры могут быть видны. Это отдельная история, она не входит в резервную копию хранилища SQLCipher. При потере диска или профиля Windows копии могут стать недоступны. Храни отдельную проверенную копию на другом носителе.
 
 ## Системная защита NTFS
 
@@ -66,11 +86,11 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 ## Умная защита
 
 1. Закрой редакторы и выбери **Умная защита**. Если у папки уже есть быстрое правило «Только чтение», выбери **Действия → Умная защита**. Пока LIMIT не сохранит копию и правило, прежняя блокировка останется на месте.
-2. LIMIT сохраняет одну копию содержимого обычных файлов до 64 МиБ на папку. Для создания нужна непустая папка без пропусков. Копия и список имён зашифрованы средствами Windows DPAPI для текущего профиля. Оригиналы остаются доступными для редактирования. Новые файлы и последующие правки не попадают в копию автоматически. После проверки правок выбери **Действия → Обновить копию**. Это заменит предыдущую копию.
-3. В пределах 10 секунд LIMIT считает разные пути. Тревогу вызывают изменения 5 файлов, исчезновение 3 путей, включая переименования, или обнуление 3 непустых файлов. Создание новых файлов само по себе и многократное сохранение одного пути счётчик не увеличивают до порога. При запуске LIMIT сравнит состояние с последней сохранённой описью. Изменения за время отсутствия программы могут вызвать общую тревогу.
+2. Помимо автоматической истории LIMIT сохраняет одну отдельную исходную копию содержимого обычных файлов до 64 МиБ на папку. Для создания нужна непустая папка без пропусков. Копия и список имён зашифрованы средствами Windows DPAPI для текущего профиля. Оригиналы остаются доступными для редактирования. Исходная копия не меняется автоматически. После проверки правок выбери **Действия → Обновить копию**. Это заменит предыдущую копию.
+3. В пределах 10 секунд LIMIT считает разные пути. Тревогу вызывают изменения 5 файлов, исчезновение 3 путей, включая переименования, или обнуление 3 непустых файлов. Тревога также возможна при уменьшении 3 файлов размером от 4 КиБ на 80% и более за 10 секунд либо при изменении 12 разных путей за минуту. Если последние один или два непустых документа исчезли или обнулились, LIMIT даёт 2 секунды на завершение обычного сохранения. Новые временные файлы некоторых редакторов не учитываются первые 10 секунд. Создание новых файлов само по себе и многократное сохранение одного пути счётчик не увеличивают до порога. При запуске LIMIT сравнит состояние с последней сохранённой описью. Изменения за время отсутствия программы могут вызвать общую тревогу.
 4. При тревоге LIMIT пытается запретить дальнейшую запись и показывает результат, включая пропуски. Можно включить запрет вручную кнопкой **Запретить запись**. Нажми **Разобрать** для просмотра времени, причины и примеров. При штатной массовой обработке тоже возможна тревога. Сверь количество заблокированных файлов и пропуски.
-5. Сначала устрани причину. Для восстановления выбери **Действия → Сохранить ZIP** и укажи новое имя на безопасном носителе. ZIP не зашифрован. Распакуй его отдельно и сравни версии перед заменой. Снятие правила удаляет локальную копию. Возобновление записи через **Разобрать → Разрешить запись** оставляет текущие изменения на месте.
-6. Для одного важного файла выбирай «Только чтение». Одной правки недостаточно для массовой тревоги. Срабатывание может запоздать. LIMIT отслеживает имена, размеры и время файлов, поэтому медленные изменения, сохранение метаданных и запись через уже открытые дескрипторы могут пройти незамеченными. Копия в том же профиле уязвима при потере диска или компрометации учётной записи. Храни отдельные резервные копии. Приложение не определяет вредоносность процесса.
+5. Сначала устрани причину. Для восстановления выбери **Действия → Сохранить ZIP** и укажи новое имя на безопасном носителе. ZIP не зашифрован. Распакуй его отдельно и сравни версии перед заменой. Снятие правила удаляет исходную копию. Автоматические версии на вкладке «Копии» остаются. Возобновление записи через **Разобрать → Разрешить запись** оставляет текущие изменения на месте.
+6. Для одного важного файла выбирай «Только чтение». Одна обычная правка не вызывает массовую тревогу. Срабатывание может запоздать. LIMIT отслеживает имена, размеры и время файлов, поэтому медленные изменения, сохранение метаданных и запись через уже открытые дескрипторы могут пройти незамеченными. Копия в том же профиле уязвима при потере диска или компрометации учётной записи. Храни отдельные резервные копии. Приложение не определяет вредоносность процесса.
 
 ## Пароль и Проводник
 
@@ -149,6 +169,8 @@ SQLCipher 4 шифрует страницы базы и резервных ко�
 - Просмотр данных не требует подтверждения. Нет антивируса, фильтра SMB, драйвера Windows, блокировки кражи данных и гарантии доступности при отказе. Испытания с настоящим вредоносным ПО не проводятся. Внешний аудит и эксплуатация в реальном офисе не проводились. Начинай только с учебных копий.
 
 ## Сборка из исходников
+
+При наличии собственного сертификата подписи кода в CurrentUser/My скрипт build.ps1 принимает параметры `-SigningThumbprint` и `-TimestampServer` вместе. Используй адрес службы меток времени своего центра сертификации. Сборка проверяет сертификат, издателя и наличие метки времени. Без указания этих параметров EXE остаётся неподписанным. Публичный выпуск 0.8.0 не подписан. Для проверки истории запусти `python tests/history_drill.py`.
 
 Проверено на Windows x64 с Python 3.14.11. Команды выполняются из папки исходников.
 

@@ -64,7 +64,7 @@ def main():
                 manager=FolderService(fresh,lambda _:quick,persistent=True)
                 try:
                     manager.protect_local(manager.preview(quick))
-                    manager.smart_local(manager.preview(smart))
+                    smart_key=manager.smart_local(manager.preview(smart))
                     system_key=manager.system_local(manager.preview(permanent))
                 finally:
                     manager.close()
@@ -82,6 +82,15 @@ def main():
                 assert item.read_bytes()==(b'example' if repetition<3 else b'quick')
                 if repetition==3:
                     assert not fresh.db.exists()
+                    from history import History
+                    history=History(fresh.path)
+                    until=time.monotonic()+15
+                    while not history.list() and time.monotonic()<until:
+                        time.sleep(.25)
+                    first=history.list()
+                    assert len(first)==1 and first[0]['key']==smart_key
+                    assert history.read(smart_key,first[0]['uid'])[:2]==b'PK'
+                    print('Encrypted automatic history available before edits.')
                     for f in samples[:5]:
                         f.write_bytes(b'edited document')
                     until=time.monotonic()+7
@@ -101,6 +110,7 @@ def main():
             assert may_write(item)
             if repetition==3:
                 # There is no LIMIT process, guard or open archive in this test profile now.
+                assert history.list()==first
                 assert not may_write(protected)
                 assert protected.read_bytes()==b'original'
                 for change in (protected.unlink,lambda:protected.rename(deep/'moved'),lambda:(permanent/'new').touch()):
