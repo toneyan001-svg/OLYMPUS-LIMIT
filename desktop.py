@@ -4,7 +4,15 @@ import os
 import threading
 import tkinter as tk
 from tkinter import messagebox
-import webbrowser
+from tkinter import ttk, filedialog
+from tkinter import font as tkfont
+import ctypes
+import math
+import queue
+import time
+from pathlib import Path
+from vault import Problem
+from archive_ui import ArchiveUI
 
 import win32api
 import win32con as wc
@@ -68,7 +76,7 @@ class Tray:
                 menu=gui.CreatePopupMenu()
                 try:
                     gui.AppendMenu(menu,wc.MF_STRING,1,self.t('Панель защиты'))
-                    gui.AppendMenu(menu,wc.MF_STRING,2,self.t('Открыть LIMIT'))
+                    gui.AppendMenu(menu,wc.MF_STRING,2,self.t('Выбрать папку'))
                     gui.AppendMenu(menu,wc.MF_STRING,3,self.t('Запереть архив'))
                     gui.AppendMenu(menu,wc.MF_SEPARATOR,0,'')
                     gui.AppendMenu(menu,wc.MF_STRING,4,self.t('Полностью выйти…'))
@@ -94,126 +102,522 @@ class Tray:
         gui.DestroyIcon(self.icon)
         gui.UnregisterClass(self.cls.lpszClassName,self.cls.hInstance)
 
+
+BG='#0b1320'
+BAR='#0d1725'
+CARD='#152131'
+WHITE='#f1f6fd'
+MUTED='#a9bfd3'
+MINT='#67e9c5'
+AMBER='#ffc489'
+LINE='#233449'
+W,H=904,668
+ICONS='lock pause file device folder add check down back dots play alert settings'.split()
+
+
+def font(size,bold=False):
+    return ('Segoe UI',-size,'bold' if bold else 'normal')
+
+
 class Panel:
-    def __init__(self,root,app,icon,start_server,*,default_profile=False):
+    """Native shell. Never starts a server and never opens a browser."""
+    def __init__(self,root,app,icon,*,default_profile=False):
         self.root=root
         self.app=app
-        self.start_server=start_server
-        self.server=None
+        self.t=app.language
         self.closed=False
+        self.seal_pending=False
+        self.pending=None
+        self.busy=False
+        self.result=queue.SimpleQueue()
+        self.tab='folders'
+        self.buttons={}
+        self.state=None
+        self.notice=''
+        self.notice_until=0
+        self.modal=None
         self.event=win32event.CreateEvent(None,False,False,signal_name(app.vault.path))
         self.links=current_shortcuts() if default_profile else None
         self.onlogin=tk.BooleanVar(root,False)
-        self.tray=Tray(icon,lambda action:root.after_idle(self.invoke,action),app.language)
-        self.translate=app.language
-        self.current_language=None
-        self.labels=[]
-        self.buttons={}
-        bg,card,mint,white,muted='#0b1320','#132335','#65e7c0','#f4f8fc','#b0c4d8'
-        root.configure(bg=bg,padx=24,pady=21)
+        self.tray=Tray(icon,lambda action:root.after_idle(self.invoke,action),self.t)
+        self.records=[]
+        self.archive=ArchiveUI(self)
+        root.title('OLYMPUS LIMIT')
+        root.configure(bg=BG)
         root.resizable(False,False)
-        unit=root.winfo_fpixels('1i')/96
-        root.minsize(int(456*unit),1)
-        def label(parent,pt,fg,bold=False):
-            return tk.Label(parent,fg=fg,bg=parent['bg'],anchor='w',justify='left',borderwidth=0,
-                            wraplength=int(400*unit),font=('Segoe UI',pt,'bold' if bold else 'normal'))
-        def caption(widget,text):
-            self.labels.append((widget,text))
-            return widget
-        top=tk.Frame(root,bg=bg)
-        top.pack(fill='x')
+        left,top,right,bottom=win32api.GetMonitorInfo(win32api.MonitorFromPoint((0,0)))['Work']
+        width,height=min(W,right-left-20),min(H,bottom-top-54)
+        root.geometry(f'{width}x{height}+{max(0,left+(right-left-width)//2)}+{max(0,top+(bottom-top-height-34)//2)}')
+        container=tk.Frame(root,bg=BG)
+        container.pack(fill='both',expand=True)
+        self.canvas=tk.Canvas(container,width=W,height=H,highlightthickness=0,bg=BG,scrollregion=(0,0,W,H))
+        if width<W:
+            bar=ttk.Scrollbar(container,orient='horizontal',command=self.canvas.xview)
+            bar.pack(side='bottom',fill='x')
+            self.canvas.configure(xscrollcommand=bar.set)
+        if height<H or width<W:
+            bar=ttk.Scrollbar(container,orient='vertical',command=self.canvas.yview)
+            bar.pack(side='right',fill='y')
+            self.canvas.configure(yscrollcommand=bar.set)
+            root.bind('<MouseWheel>',lambda e:self.canvas.yview_scroll(-int(e.delta/120),'units')
+                      if not isinstance(e.widget,ttk.Treeview) else None)
+        self.canvas.pack(fill='both',expand=True)
         self.logo=tk.PhotoImage(file=str(icon.with_suffix('.png')))
-        tk.Label(top,image=self.logo,bg=bg).pack(side='left',padx=(0,10))
-        brand=tk.Frame(top,bg=bg)
-        brand.pack(side='left')
-        caption(label(brand,16,white,True),'LIMIT').pack(anchor='w')
-        caption(label(brand,8,muted,True),'O L Y M P U S').pack(anchor='w')
-        caption(label(top,9,muted),'v0.4.0').pack(side='right')
-        languages=tk.Frame(root,bg='#172536',padx=4,pady=4)
-        languages.pack(fill='x',pady=(18,15))
-        for i,(code,name) in enumerate(LANGUAGES.items()):
-            languages.columnconfigure(i,weight=1,uniform='languages')
-            control=tk.Button(languages,text=name,command=lambda code=code:self.switch(code),
-                              font=('Segoe UI',10),relief='flat',bd=0,pady=5,cursor='hand2',
-                              activebackground='#285365',activeforeground=white)
-            control.grid(column=i,row=0,sticky='ew')
-            self.buttons[code]=control
-        info=tk.Frame(root,bg=card,padx=16,pady=14,highlightbackground='#26415a',highlightthickness=1)
-        info.pack(fill='x')
-        self.status=label(info,12,mint,True)
-        self.status.pack(fill='x')
-        self.note=label(info,10,muted)
-        self.note.pack(fill='x',pady=(6,0))
-        caption(label(root,10,muted),'Закрытие окна запирает архив. LIMIT продолжает работать у часов Windows.').pack(fill='x',pady=(14,10))
-        if self.links:
-            self.toggle=caption(tk.Checkbutton(root,variable=self.onlogin,command=self.configure_login,
-                bg=bg,fg=white,activebackground=bg,activeforeground=mint,selectcolor=card,
-                font=('Segoe UI',10),anchor='w',cursor='hand2'),'Запускать при входе в Windows')
-            self.toggle.pack(fill='x',pady=(0,9))
-        caption(tk.Button(root,font=('Segoe UI',11,'bold'),bg=mint,fg='#062e26',cursor='hand2',
-                  activebackground='#a0f9de',activeforeground='#09221f',pady=10,bd=0,command=self.open),
-                  'Открыть LIMIT').pack(fill='x')
-        caption(tk.Button(root,font=('Segoe UI',10),bg=bg,fg=muted,activebackground=bg,
-                  activeforeground='#ffbdab',cursor='hand2',bd=0,pady=4,command=self.quit),
-                  'Полностью выйти…').pack(fill='x',pady=(8,0))
+        sheet=tk.PhotoImage(file=str(icon.parent/'desktop.png'))
+        def crop(x,y,w,h):
+            img=tk.PhotoImage(width=w,height=h)
+            img.tk.call(img,'copy',sheet,'-from',x,y,x+w,y+h)
+            return img
+        self.art=crop(0,0,840,224)
+        self.pictures={(name,j):crop(i*20,230+j*20,20,20) for i,name in enumerate(ICONS) for j in range(4)}
+        self.skin=[(crop(270+i*30,230,28,28),crop(270+i*30,262,28,28)) for i in range(12)]
+        self.styles()
+        self.sync_login()
         root.protocol('WM_DELETE_WINDOW',self.hide)
+        root.bind('<Control-o>',lambda e:self.choose() if not self.busy and not self.modal else None)
+        root.bind('<Escape>',self.escape)
+        root.update_idletasks()
+        try:
+            dark=ctypes.c_int(1)
+            hwnd=ctypes.c_void_p(gui.GetParent(root.winfo_id()))
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,20,ctypes.byref(dark),4)
+        except (AttributeError,OSError):
+            pass
         self.update()
 
-    def switch(self,code):
-        try:
-            self.translate.set(code)
-        except OSError:
-            messagebox.showerror('OLYMPUS LIMIT',self.translate('Не удалось сохранить язык.'),parent=self.root)
-        self.redraw()
+    def styles(self):
+        s=ttk.Style(self.root)
+        s.theme_use('clam')
+        s.configure('Treeview',bordercolor=LINE,lightcolor=LINE,darkcolor=LINE,background=CARD,fieldbackground=CARD,borderwidth=0,
+                    foreground=WHITE,rowheight=36,font=font(14))
+        s.configure('Treeview.Heading',background='#1c3044',foreground=MUTED,borderwidth=0,
+                    relief='flat',font=font(13,True),padding=7)
+        s.map('Treeview.Heading',background=[('active','#223b50')])
+        s.map('Treeview',background=[('selected','#194b47')],foreground=[('selected',MINT)])
+        s.configure('Vertical.TScrollbar',background='#345066',troughcolor=BG,gripcount=0,
+                    arrowcolor=MUTED,bordercolor=BG,lightcolor=BG,darkcolor=BG)
+        s.map('Vertical.TScrollbar',background=[('disabled',CARD),('active','#345066')])
+        self.backings=[]
+        for name,i,color in [('primary',0,'#092c25'),('normal',2,WHITE),('flat',4,MUTED),
+                             ('chosen',6,MINT),('red',8,'#ffb8bd'),('quiet',10,MUTED)]:
+            for surface,background in [('base',BG),('bar',BAR),('card',CARD),('hero','#122d36')]:
+                if (surface=='bar' and name not in ('flat','chosen')) or (surface=='hero' and name not in ('primary','normal')):
+                    continue
+                def backed(image):
+                    tile=tk.PhotoImage(width=28,height=28)
+                    tile.put(background,to=(0,0,28,28))
+                    tile.tk.call(tile,'copy',image,'-compositingrule','overlay')
+                    self.backings.append(tile)
+                    return tile
+                element=surface+name+'.edge'
+                s.element_create(element,'image',backed(self.skin[i][0]),('focus',backed(self.skin[i][1])),
+                                 ('active',backed(self.skin[i+1][0])),border=11,padding=0,sticky='nsew')
+                key=(surface if surface!='base' else '')+name+'.TButton'
+                s.layout(key,[(element,{'sticky':'nswe','children':[('Button.padding',
+                         {'sticky':'nswe','children':[('Button.label',{'sticky':'nswe'})]})]})])
+                s.configure(key,padding=(5,0),foreground=color,background=background,
+                            font=font(14 if name=='primary' else 13,True),anchor='center')
+                s.map(key,foreground=[('disabled','#7593a6')])
 
-    def redraw(self):
-        t=self.translate
-        if self.current_language!=t.code:
-            self.current_language=t.code
-            self.root.title('OLYMPUS LIMIT · '+t('Фоновая защита'))
-            for code,button in self.buttons.items():
-                active=code==t.code
-                button.configure(fg='#76f4d1' if active else '#bfd1e2',bg='#17403d' if active else '#172536')
-            for widget,text in self.labels:
-                widget.configure(text=t(text))
-            self.sync_login()
-        data=self.app.folders.summary()
-        problem=data['warning'] or data['missed'] or data['waiting']
-        note=t('Архив заперт' if self.app.vault.locked else 'Архив открыт')
-        summary=f"{t('Папки')} — {data['guarded']}   ·   {t('Файлы')} — {data['files']}"
-        if problem:
-            head=t('Нужна проверка защиты')
-            note+='\n'+(t(data['warning']) or f"{t('Недоступно папок')} — {data['waiting']} · {t('Пропусков')} — {data['missed']}")
-        elif data['guarded']:
-            head=t('Защита папок работает') if data['files'] else t('В папках пока нет файлов')
+    def text(self,x,y,value,size=14,fg=WHITE,bold=False,width=None,anchor='nw'):
+        return self.canvas.create_text(x,y,text=value,font=font(size,bold),fill=fg,anchor=anchor,width=width or 0)
+
+    def fit(self,value,width,size=14,bold=False,middle=False):
+        ft=tkfont.Font(font=font(size,bold))
+        if ft.measure(value)<=width:
+            return value
+        n=len(value)
+        while n:
+            s=(value[:n//2]+'…'+value[-max(1,n//2):]) if middle else value[:n]+'…'
+            if ft.measure(s)<=width:
+                return s
+            n-=1
+        return '…'
+
+    def title(self,x,y,value,width=467):
+        for size in range(28,17,-1):
+            if tkfont.Font(font=font(size,True)).measure(value)<=width:
+                break
+        self.text(x,y,self.fit(value,width,size,True),size,WHITE,True)
+
+    def picture(self,x,y,name,tone=0):
+        self.canvas.create_image(x,y,image=self.pictures[name,tone],anchor='nw')
+
+    def rect(self,x,y,w,h,color=CARD,r=13):
+        c=self.canvas
+        c.create_rectangle(x+r,y,x+w-r,y+h,fill=color,outline='')
+        c.create_rectangle(x,y+r,x+w,y+h-r,fill=color,outline='')
+        for a,b in ((x,y),(x+w-2*r,y),(x,y+h-2*r),(x+w-2*r,y+h-2*r)):
+            c.create_oval(a,b,a+2*r,b+2*r,fill=color,outline='')
+
+    def button(self,key,x,y,w,text,fn,kind='normal',icon='',h=38):
+        surface='bar' if y<80 else 'hero' if 255<=y<=265 and x<320 else 'card' if (self.tab=='folders' and y>370) or (self.tab=='settings' and y<480) else ''
+        btn=ttk.Button(self.canvas,text=text,style=surface+kind+'.TButton',command=fn,cursor='hand2')
+        if icon:
+            btn.configure(image=self.pictures[icon,2 if kind=='primary' else 0 if kind=='chosen' else 1],
+                          compound='left',text=('  '+text if text else ''))
+        if self.busy:
+            btn.state(['disabled'])
+        self.canvas.create_window(x,y,window=btn,anchor='nw',height=h,width=w)
+        self.buttons[key]=btn
+        return btn
+
+    def draw(self):
+        if self.closed:
+            return
+        t=self.t
+        c=self.canvas
+        focus=None
+        try:
+            active=self.root.focus_get()
+            focus=next((k for k,v in self.buttons.items() if v==active),None)
+        except (KeyError,tk.TclError):
+            pass
+        for widget in c.winfo_children():
+            widget.destroy()
+        self.buttons={}
+        c.delete('all')
+        c.create_rectangle(0,0,W,80,fill=BAR,outline='')
+        c.create_line(0,80,W,80,fill=LINE)
+        c.create_image(28,16,image=self.logo,anchor='nw')
+        self.text(85,15,'LIMIT',23,WHITE,True)
+        self.text(86,46,'O L Y M P U S',10,MUTED,True)
+        for key,x,w,label in [('folders',171,145,'Защита'),('archive',319,117,'Хранилище'),('settings',439,162,'Настройки')]:
+            self.button(key,x,21,w,t(label),lambda key=key:self.navigate(key),'chosen' if key==self.tab else 'flat')
+        for i,(code,label) in enumerate(LANGUAGES.items()):
+            self.button(code,616+i*86,23,84,label,lambda code=code:self.switch(code),
+                        'chosen' if self.t.code==code else 'flat',h=34)
+        if self.tab=='folders':
+            self.folders_page()
+        elif self.tab=='settings':
+            self.preferences()
         else:
-            head=t('Папки ещё не выбраны')
-        self.status.configure(text='●  '+head,fg='#ffbc8f' if problem else '#72ecd0' if data['guarded'] else '#d6e7fa')
-        self.note.configure(text=summary+'\n'+note)
-        self.tray.update('OLYMPUS LIMIT · '+head+' · '+summary)
+            self.archive.draw()
+        c.create_line(32,614,872,614,fill=LINE)
+        if self.busy or self.notice:
+            self.text(34,632,self.fit(t('Подожди…') if self.busy else self.notice,829),14,MINT,True)
+        else:
+            c.create_oval(36,637,44,645,fill=MINT,outline='')
+            self.text(55,630,t('Работает в фоне'),13,MUTED)
+            if self.links:
+                self.text(865,630,t('Автозапуск включён' if self.onlogin.get() else 'Автозапуск выключен'),13,MUTED,anchor='ne')
+            else:
+                self.text(865,630,'OLYMPUS LIMIT   /   0.5.0',13,MUTED,anchor='ne')
+        if focus in self.buttons:
+            self.buttons[focus].focus_set()
+
+    def folders_page(self):
+        t=self.t
+        records=self.records
+        files=sum(g['files'] for g in records)
+        gaps=sum(g['missed'] for g in records)
+        paused=sum(bool(g['paused']) for g in records)
+        warning=self.app.folders.warning
+        self.canvas.create_image(32,104,image=self.art,anchor='nw')
+        self.picture(60,129,'alert' if warning or gaps else 'pause' if paused else 'lock',3 if warning or gaps else 0)
+        self.text(89,129,t('Папки Windows'),14,AMBER if warning or gaps else MINT,True)
+        if self.pending:
+            path=self.pending[0]
+            self.title(60,158,path.name)
+            self.text(61,202,self.fit(str(path),465,13,middle=True),13,MUTED)
+            self.text(61,226,t('После включения файлы можно будет только читать.'),13,MUTED,width=465)
+            self.button('protect',59,260,204,t('Защитить'),self.protect,'primary','lock',45)
+            self.button('cancel',276,260,135,t('Отмена'),self.cancel,h=45)
+        elif not records and not warning:
+            self.title(60,159,t('Выбери папку для защиты'))
+            self.text(61,205,t('Защити файлы от изменения и удаления. Их по-прежнему можно будет открывать и читать.'),15,'#bdd5df',width=445)
+            self.button('choose',59,261,231,t('Выбрать папку'),self.choose,'primary','folder',45)
+        else:
+            title=('Проверь защиту папок' if warning or gaps else 'Защита на паузе' if paused==len(records)
+                   else 'Есть папки на паузе' if paused else 'Запись в файлы заблокирована' if files else 'В папках пока нет файлов')
+            self.title(60,159,t(title))
+            stat=f"{t('Файлы под защитой')}  {files}     ·     {t('Пропусков')}  {gaps}"
+            self.text(61,205,t(warning) if warning else stat,14,AMBER if warning or gaps else MUTED,width=462)
+            if not warning and len(records)<4:
+                self.button('choose',59,261,225,t('Добавить папку'),self.choose,'primary','add',45)
+            elif not warning:
+                self.text(61,270,t('Одновременно можно держать до 4 папок.'),14,MUTED)
+        if not records:
+            self.text(34,354,t('Как это работает'),18,WHITE,True)
+            self.rect(32,394,840,197)
+            for i,(ic,head,sub) in enumerate([
+                ('file','Только чтение','Запрет записи действует и для тебя. Оригиналы не шифруются.'),
+                ('pause','Пауза на 5 минут','Внеси правки и закрой редактор. LIMIT снова проверит папку.'),
+                ('device','Фоновая защита','Закрой окно. LIMIT продолжит работать у часов Windows.')]):
+                y=405+i*64
+                self.picture(56,y+12,ic)
+                self.text(94,y,t(head),15,WHITE,True)
+                self.text(94,y+24,t(sub),14,MUTED,width=760)
+        else:
+            self.text(34,345,t('Мои папки'),18,WHITE,True)
+            self.text(870,348,f'{len(records)} / 4',14,MUTED,True,anchor='ne')
+            for i,g in enumerate(records):
+                self.folder_row(g,381+i*56)
+            if len(records)<4:
+                self.text(36,393+len(records)*56,t('Новые файлы проверяются примерно каждые 4 секунды. Занятые файлы могут быть пропущены.'),
+                          13,MUTED,width=820)
+
+    def folder_row(self,g,y):
+        t=self.t
+        key=g['id']
+        self.rect(32,y,840,51,r=10)
+        self.picture(49,y+15,'alert' if g['missed'] else 'pause' if g['paused'] else 'folder',
+                     3 if g['missed'] or g['paused'] else 0)
+        self.text(82,y+4,self.fit(Path(g['path']).name,267,15,True),15,WHITE,True)
+        self.text(82,y+26,self.fit(g['path'],266,12,middle=True),12,MUTED)
+        if g['paused']:
+            remaining=max(0,math.ceil(g['paused']-time.monotonic()))
+            label=f"{t('Пауза')}  {remaining//60}:{remaining%60:02}"
+        elif g['waiting']:
+            label=t('Папка без защиты')
+        elif g['missed']:
+            label=f"{t('Пропусков')}  {g['missed']}"
+        else:
+            label=f"{t('Файлы')}  {g['files']}"
+        self.text(364,y+15,self.fit(label,175,14,True),14,AMBER if g['missed'] or g['paused'] else MINT,True)
+        if g['quick']:
+            act='resume' if g['paused'] or g['waiting'] else 'pause'
+            self.button('action'+key,542,y+7,176,t('Возобновить' if act=='resume' else 'Пауза на 5 минут'),
+                        lambda:self.local(key,act),'chosen' if act=='resume' else 'normal',h=37)
+        else:
+            self.button('manage'+key,542,y+7,176,t('Снять запрет'),lambda:self.archive.release(g),icon='lock',h=37)
+        caption='Подробнее' if not g['quick'] or g['missed'] else 'Снять запрет'
+        self.button('details'+key,724,y+7,136,t(caption),lambda:self.details(g),h=37)
+
+    def preferences(self):
+        t=self.t
+        self.title(33,109,t('Настройки'))
+        self.rect(32,165,840,124)
+        self.picture(56,189,'device')
+        self.text(90,186,t('Запускать при входе в Windows'),16,WHITE,True)
+        self.text(90,222,t('После входа LIMIT проверит выбранные папки в фоне.'),14,MUTED,width=540)
+        if self.links:
+            self.button('login',680,204,165,t('Выключить' if self.onlogin.get() else 'Включить'),
+                        self.configure_login,'chosen' if self.onlogin.get() else 'normal')
+        self.rect(32,310,840,172)
+        self.picture(56,333,'alert',3)
+        self.text(90,331,t('Границы защиты'),16,WHITE,True)
+        self.text(90,365,t('Защита действует, пока запущен LIMIT. После полного выхода запрет записи снимается. Занятые файлы и ссылки могут остаться без защиты.'),14,MUTED,width=730)
+        self.text(90,425,t('Для зашифрованных копий открой хранилище. Оригиналы остаются на диске в исходном виде.'),14,MUTED,width=730)
+        self.text(35,542,'OLYMPUS LIMIT    /    0.5.0',14,MUTED,True)
+        self.button('quit',637,534,235,t('Полностью выйти…'),self.quit,'red')
 
     def sync_login(self):
         if self.links:
             try:
                 self.onlogin.set(self.links.enabled())
             except Exception:
-                self.toggle.config(text=self.translate('Проверь ярлык в автозагрузке'),state='disabled')
+                self.notify(self.t('Проверь ярлык в автозагрузке'))
 
     def configure_login(self):
         try:
             if self.onlogin.get():
-                self.links.enable()
-            else:
                 self.links.disable()
+            else:
+                self.links.enable()
         except Exception as exc:
-            messagebox.showerror(self.translate('Автозапуск LIMIT'),self.translate(str(exc)),parent=self.root)
+            self.error(exc)
         self.sync_login()
+        self.draw()
+
+    def prompt(self,title,body='',fields=(),accept='Продолжить',danger=False):
+        """A local modal. Password values are never stored in preferences or session state."""
+        if self.modal or self.busy:
+            return None
+        win=tk.Toplevel(self.root)
+        self.modal=win
+        win.withdraw()
+        win.title(self.t(title))
+        win.configure(bg=CARD,padx=24,pady=20)
+        win.transient(self.root)
+        win.resizable(False,False)
+        def line(text,sz,color,bold=False):
+            tk.Label(win,text=text,font=font(sz,bold),bg=CARD,fg=color,wraplength=465,
+                     justify='left',anchor='w').pack(fill='x',pady=(0,10))
+        line(self.t(title),21,WHITE,True)
+        if body:
+            if len(body)>295 or body.count('\n')>5:
+                frame=tk.Frame(win,bg=BG)
+                frame.pack(fill='x',pady=(0,12))
+                label=tk.Text(frame,font=font(14),fg=MUTED,bg=BG,width=55,height=9,
+                              padx=10,pady=8,borderwidth=0,wrap='word')
+                bar=ttk.Scrollbar(frame,command=label.yview)
+                bar.pack(side='right',fill='y')
+                label.configure(yscrollcommand=bar.set)
+                label.pack(fill='x')
+                label.insert('end',body)
+                label.configure(state='disabled')
+            else:
+                line(body,14,MUTED)
+        inputs={}
+        for key,caption,default in fields:
+            line(self.t(caption),14,WHITE,True)
+            ent=tk.Entry(win,relief='flat',font=font(16),fg=WHITE,bg=BG,insertbackground=MINT,
+                         highlightthickness=1,highlightbackground=LINE,highlightcolor=MINT,
+                         show='●' if default is None else '',width=44,exportselection=False)
+            ent.pack(fill='x',ipady=7,pady=(0,12))
+            ent.insert(0,default or '')
+            inputs[key]=ent
+        values=[]
+        def submit(event=None):
+            values.append({key:e.get() for key,e in inputs.items()})
+            win.destroy()
+        bottom=tk.Frame(win,bg=CARD)
+        bottom.pack(fill='x',pady=(10,0))
+        ok=ttk.Button(bottom,text=self.t(accept),style='red.TButton' if danger else 'primary.TButton',command=submit)
+        ok.pack(side='right',ipady=4)
+        cancel=ttk.Button(bottom,text=self.t('Отмена'),style='normal.TButton',command=win.destroy)
+        if accept!='Закрыть':
+            cancel.pack(side='right',padx=9,ipady=4)
+        win.bind('<Escape>',lambda _:win.destroy())
+        if not danger:
+            for e in inputs.values():
+                e.bind('<Return>',submit)
+        win.update_idletasks()
+        x=self.root.winfo_rootx()+max(0,(self.root.winfo_width()-win.winfo_reqwidth())//2)
+        y=self.root.winfo_rooty()+max(0,(self.root.winfo_height()-win.winfo_reqheight())//2)
+        win.geometry(f'+{x}+{y}')
+        win.deiconify()
+        win.grab_set()
+        win.after(20,lambda:next(iter(inputs.values()),cancel if danger else ok).focus_set())
+        try:
+            self.root.wait_window(win)
+        finally:
+            self.modal=None
+        return values[0] if values else None
+
+    def details(self,g):
+        t=self.t
+        def issue(text):
+            part,sep,reason=text.rpartition(' — ')
+            return part+sep+t(reason)
+        lines=[g['path'],f"{t('Файлы под защитой')}  {g['files']}     ·     {t('Пропусков')}  {g['missed']}"]
+        if g['checked']:
+            lines.append(t('Обход')+'   '+time.strftime('%H:%M:%S',time.localtime(g['checked'])))
+        if g['issues']:
+            lines.extend(issue(s)[:110] for s in g['issues'][:5])
+        lines.append(t('Правило будет удалено, в том числе для будущих запусков. Сохранённые снимки останутся в архиве.'))
+        if self.prompt('Снять запрет записи?','\n\n'.join(lines),accept='Снять запрет',danger=True) is not None:
+            if g['quick']:
+                self.local(g['id'],'forget')
+            else:
+                self.archive.release(g)
+
+    def navigate(self,key):
+        if self.busy or self.modal:
+            return
+        self.tab=key
+        self.notice=''
+        self.canvas.yview_moveto(0)
+        if key=='settings':
+            self.sync_login()
+        if key=='archive' and self.archive.token:
+            self.archive.refresh()
+        else:
+            self.draw()
+
+    def switch(self,code):
+        try:
+            self.t.set(code)
+            self.notice=''
+        except OSError:
+            self.error(Problem('Не удалось сохранить язык.'))
+        self.state=None
+        self.redraw()
+
+    def notify(self,msg):
+        self.notice=msg
+        self.notice_until=time.monotonic()+5
+
+    def error(self,exc):
+        text=str(exc) if isinstance(exc,(Problem,RuntimeError)) else 'Не удалось выполнить действие. Проверь доступ и повтори попытку.'
+        messagebox.showerror('OLYMPUS LIMIT',self.t(text),parent=self.root)
+
+    def choose(self):
+        if self.busy or self.modal:
+            return
+        self.tab='folders'
+        self.pending=None
+        self.draw()
+        path=filedialog.askdirectory(parent=self.root,mustexist=True,title=self.t('Выбрать папку'))
+        if path:
+            self.run(lambda:self.app.folders.preview(path),self.preview)
+
+    def preview(self,selection):
+        self.pending=selection
+        self.draw()
+        self.buttons['protect'].focus_set()
+
+    def cancel(self):
+        self.pending=None
+        self.draw()
+
+    def protect(self):
+        selection=self.pending
+        if selection and not self.busy:
+            self.pending=None
+            self.run(lambda:self.app.folders.protect_local(selection),
+                     lambda r:self.notify(self.t('Часть файлов осталась без защиты. Проверь список.' if r['missed']
+                                                else 'В папках пока нет файлов' if not r['files'] else 'Защита папок работает')))
+
+    def local(self,key,act):
+        self.run(lambda:self.app.folders.local_action(key,act),
+                 lambda _:self.notify(self.t('Правило снято' if act=='forget' else
+                                             'Через 5 минут LIMIT снова проверит папку.' if act=='pause' else 'Список обновлён')))
+
+    def run(self,operation,success):
+        if self.busy or self.closed:
+            return
+        self.busy=True
+        self.notice=''
+        self.draw()
+        def work():
+            try:
+                value=operation()
+            except Exception as exc:
+                self.result.put((None,exc))
+            else:
+                self.result.put((success,value))
+        threading.Thread(target=work,name='LIMIT task',daemon=True).start()
+        self.root.after(35,self.finish)
+
+    def finish(self):
+        try:
+            callback,value=self.result.get_nowait()
+        except queue.Empty:
+            self.root.after(40,self.finish)
+            return
+        self.busy=False
+        if self.seal_pending:
+            self.finish_seal()
+        elif callback:
+            try:
+                callback(value)
+            except Exception as exc:
+                self.error(exc)
+        else:
+            if isinstance(value,Problem) and value.status==401:
+                self.archive.clear()
+            self.error(value)
+        if not self.busy:
+            self.state=None
+            self.redraw()
+
+    def escape(self,event):
+        if not self.busy and not self.modal and event.widget.winfo_toplevel()==self.root:
+            if self.tab!='folders':
+                self.navigate('folders')
+            elif self.pending:
+                self.cancel()
 
     def show(self):
         self.sync_login()
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
+        if not self.busy:
+            self.state=None
+            self.redraw()
 
     def seal(self):
         if not self.app.lock.acquire(blocking=False):
@@ -221,59 +625,93 @@ class Panel:
         try:
             self.app.sessions.clear()
             self.app.vault.close()
+            self.archive.clear()
             return True
         finally:
             self.app.lock.release()
 
     def hide(self):
+        if self.modal:
+            self.modal.destroy()
+        self.pending=None
+        self.tab='folders'
+        self.notice=''
         if not self.tray.visible:
             self.root.iconify()
         else:
             self.root.withdraw()
-        if not self.seal() and not self.closed:
-            self.root.after(300,self.finish_seal)
+        self.finish_seal()
 
     def finish_seal(self):
-        if not self.closed and not self.seal():
-            self.root.after(300,self.finish_seal)
-
-    def open(self):
-        try:
-            if self.server is None:
-                self.server=self.start_server()
-                threading.Thread(target=self.server.run,name='LIMIT local UI',daemon=True).start()
-            if not webbrowser.open(self.app.first_url(),new=2):
-                raise OSError('Не удалось открыть браузер.')
-        except Exception as exc:
-            self.show()
-            messagebox.showerror('OLYMPUS LIMIT',self.translate(str(exc)),parent=self.root)
+        if self.closed:
+            return
+        self.seal_pending=self.busy or not self.seal()
+        if not self.seal_pending:
+            self.state=None
+            self.redraw()
 
     def invoke(self,action):
-        if self.closed:
+        if self.closed or self.modal:
             return
         if action==1:
             self.show()
         elif action==2:
-            self.open()
+            self.show()
+            self.choose()
         elif action==3:
             self.finish_seal()
         elif action==4:
             self.quit()
 
+    def redraw(self):
+        if self.busy:
+            return
+        t=self.t
+        if not self.app.folders.mutex.acquire(blocking=False):
+            return
+        try:
+            self.records=self.app.folders.status()
+        finally:
+            self.app.folders.mutex.release()
+        warning=self.app.folders.warning
+        issue=warning or any(r['missed'] for r in self.records)
+        paused=any(r['paused'] for r in self.records)
+        count=sum(r['files'] for r in self.records)
+        text=('Нужна проверка защиты' if issue else 'Есть папки на паузе' if paused else
+              'Папки ещё не выбраны' if not self.records else 'В папках пока нет файлов' if not count else 'Защита папок работает')
+        self.tray.update('OLYMPUS LIMIT · '+t(text)+' · '+t('Файлы')+' '+str(count))
+        version=(t.code,self.tab,self.notice,warning,[(r['id'],r['files'],r['missed'],r['waiting'],
+                 max(0,math.ceil(r['paused']-time.monotonic()))) for r in self.records])
+        if self.tab!='folders' and self.state and self.state[:3]==version[:3]:
+            return
+        if self.state!=version:
+            self.state=version
+            self.draw()
+
     def update(self):
         if self.closed:
             return
-        self.app.idle()
+        if not self.busy:
+            self.app.idle()
+            if self.archive.token and self.archive.token not in self.app.sessions:
+                self.archive.clear()
+                if self.modal:
+                    self.modal.destroy()
+                self.state=None
+            if self.notice and time.monotonic()>=self.notice_until:
+                self.notice=''
+            if self.tab=='folders' or not self.modal:
+                self.redraw()
         if win32event.WaitForSingleObject(self.event,0)==win32event.WAIT_OBJECT_0:
             self.show()
-        self.redraw()
-        self.root.after(850,self.update)
+        self.root.after(500,self.update)
 
     def quit(self):
         self.show()
-        if messagebox.askyesno(self.translate('Остановить LIMIT?'),
-                self.translate('Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?'),
-                icon='warning',parent=self.root):
+        if self.busy or self.modal:
+            return
+        if self.prompt('Остановить LIMIT?',self.t('Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?'),
+                       accept='Полностью выйти…',danger=True) is not None:
             self.shutdown()
 
     def shutdown(self):
@@ -281,11 +719,9 @@ class Panel:
             return
         self.closed=True
         self.root.withdraw()
-        self.app.folders.pick.stopped.set()
+        if hasattr(self.app.folders.pick,'stopped'):
+            self.app.folders.pick.stopped.set()
         self.tray.close()
         self.event.Close()
-        if self.server:
-            self.server.task_dispatcher.shutdown(cancel_pending=False,timeout=15)
-            self.server.close()
         self.app.close()
         self.root.destroy()

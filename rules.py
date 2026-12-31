@@ -32,6 +32,8 @@ class RuleBook:
             for key,entry in records.items():
                 if not re.fullmatch('[0-9a-f]{24}',key) or not isinstance(entry['path'],str) or not re.fullmatch('[0-9a-f]{40}',entry['identity']):
                     raise ValueError()
+                if type(entry.get('quick',False)) is not bool:
+                    raise ValueError()
                 if not Path(entry['path']).is_absolute():
                     raise ValueError()
             return records

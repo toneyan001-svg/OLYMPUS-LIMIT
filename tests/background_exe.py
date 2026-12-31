@@ -41,7 +41,22 @@ def main():
             vault.close()
         assert may_write(item)
         args=[str(executable),'--background','--data',str(vault.path)]
-        for repetition in (1,2):
+        quick=base/'Quick'
+        quick.mkdir()
+        quick_item=quick/'example.txt'
+        quick_item.write_bytes(b'quick')
+        for repetition in (1,2,3):
+            if repetition==3:
+                fresh=Vault(base/'fresh')
+                manager=FolderService(fresh,lambda _:quick,persistent=True)
+                try:
+                    manager.protect_local(manager.preview(quick))
+                finally:
+                    manager.close()
+                    fresh.close()
+                assert not fresh.db.exists()
+                item=quick_item
+                args=[str(executable),'--background','--data',str(fresh.path)]
             proc=subprocess.Popen(args,cwd=t,creationflags=subprocess.CREATE_NO_WINDOW)
             try:
                 end=time.monotonic()+35
@@ -49,7 +64,9 @@ def main():
                     if proc.poll() is not None or time.monotonic()>end:
                         raise RuntimeError('Background startup failed.')
                     time.sleep(.25)
-                assert item.read_bytes()==b'example'
+                assert item.read_bytes()==(b'example' if repetition<3 else b'quick')
+                if repetition==3:
+                    assert not fresh.db.exists()
                 if repetition==1:
                     duplicate=subprocess.Popen(args,cwd=t,creationflags=subprocess.CREATE_NO_WINDOW)
                     try:

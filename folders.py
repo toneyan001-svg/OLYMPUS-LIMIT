@@ -195,6 +195,8 @@ class FolderService:
         self.warning=''
         self.rules={}
         self.waiting={}
+        # Pauses are deliberately session-only. Restart always retries.
+        self.paused={}
         if self.book:
             try:
                 self.rules=self.book.read()
@@ -224,9 +226,12 @@ class FolderService:
             for key,rec in self.rules.items():
                 if key in self.guards:
                     continue
+                if self.paused.get(key,0)>time.monotonic():
+                    continue
+                self.paused.pop(key,None)
                 g=None
                 try:
-                    require(self.vault.db.is_file(),'База отсутствует. Проверь архив.')
+                    require(rec.get('quick') is True or self.vault.db.is_file(),'База отсутствует. Проверь архив.')
                     path=validate_root(rec['path'],self.vault.path)
                     require(not any(x.root.is_relative_to(path) or path.is_relative_to(x.root)
                                     for x in self.guards.values()),'Папки пересекаются.')
@@ -252,7 +257,7 @@ class FolderService:
                         g.scan()
                     except Exception:
                         g.issue(g.root,'не удалось завершить обход')
-                if self.waiting:
+                if self.waiting or self.paused:
                     self.restore()
 
     def close(self):
@@ -262,18 +267,114 @@ class FolderService:
                 g.close()
             self.guards.clear()
             self.waiting.clear()
+            self.paused.clear()
 
     def status(self):
         with self.mutex:
-            return [dict(id=k,**g.status(),waiting=False) for k,g in self.guards.items()]+[
-                dict(id=k,path=self.rules[k]['path'],files=0,folders=0,issues=[why],missed=1,
-                     since=0,checked=0,waiting=True) for k,why in self.waiting.items()]
+            items=[]
+            for key,rec in self.rules.items():
+                if key in self.guards:
+                    row=self.guards[key].status()
+                else:
+                    why=self.waiting.get(key)
+                    row=dict(path=rec['path'],files=0,folders=0,issues=[why] if why else [],
+                             missed=int(bool(why)),since=0,checked=0)
+                items.append(dict(id=key,**row,quick=rec.get('quick') is True,
+                                  waiting=key in self.waiting,paused=self.paused.get(key,0)))
+            return items
 
     def summary(self):
         with self.mutex:
-            return dict(guarded=len(self.guards),waiting=len(self.waiting),
+            return dict(guarded=len(self.guards),paused=len(self.paused),waiting=len(self.waiting),
                         files=sum(len(g.files) for g in self.guards.values()),
                         missed=sum(g.missed for g in self.guards.values()),warning=self.warning)
+
+    def _room(self,path):
+        require(not self.stop_event.is_set(),'Сервер завершает работу.')
+        require(not self.warning,self.warning)
+        require(len(self.rules)<MAX_RULES,'Одновременно можно держать до 4 папок.')
+        require(not any(Path(r['path']).is_relative_to(path) or path.is_relative_to(Path(r['path']))
+                        for r in self.rules.values()),'Эта папка уже пересекается с защищённой.')
+
+    def preview(self,chosen):
+        """Only called with the result of the native folder dialog. No locks survive preview."""
+        path=validate_root(chosen,self.vault.path)
+        with self.mutex:
+            self._room(path)
+        g=Guard(path)
+        try:
+            g.dirs[path]=pin(path,True)
+            return path,root_identity(g)
+        finally:
+            g.close()
+
+    def protect_local(self,selection):
+        # Quick locks are a separate opt-in desktop feature, never an HTTP action.
+        require(self.book is not None and self.pick is not None,'Выбор папки доступен в настольной версии.')
+        chosen,identity=selection
+        path=validate_root(chosen,self.vault.path)
+        return self._protect(path,expected=identity)
+
+    def _protect(self,path,*,expected=None,user=None):
+        with self.mutex:
+            self._room(path)
+            g=Guard(path)
+            try:
+                g.dirs[path]=pin(path,True)
+                identity=root_identity(g)
+                record=dict(path=str(path),identity=identity)
+                if user is None:
+                    require(expected==identity,'Папка изменилась. Выбери её ещё раз.')
+                    record['quick']=True
+                g.scan()
+                key=secrets.token_hex(12)
+                new={**self.rules,key:record}
+                self.start_watcher()
+                if user is None:
+                    self.save_rules(new)
+                else:
+                    previous=self.rules
+                    try:
+                        with self.vault.tx() as c:
+                            log(c,user,'Включено чтение без записи',str(path),str(len(g.files))+' файлов')
+                            self.save_rules(new)
+                    except BaseException:
+                        if self.rules is new:
+                            self.save_rules(previous)
+                        raise
+                self.guards[key]=g
+                return dict(id=key,**g.status())
+            except BaseException:
+                g.close()
+                raise
+
+    def _remove(self,key):
+        require(key in self.rules,'Защита уже снята.',409)
+        path=self.rules[key]['path']
+        self.save_rules({k:r for k,r in self.rules.items() if k!=key})
+        self.waiting.pop(key,None)
+        self.paused.pop(key,None)
+        guard=self.guards.pop(key,None)
+        if guard:
+            guard.close()
+        return path
+
+    def local_action(self,key,action):
+        """Only the interactive Windows session may change a quick rule."""
+        with self.mutex:
+            require(not self.stop_event.is_set(),'Сервер завершает работу.')
+            require(self.rules.get(key,{}).get('quick') is True,'Нужен владелец.',403)
+            if action=='forget':
+                self._remove(key)
+            elif action=='pause':
+                require(key in self.guards,'Не удалось открыть папку.')
+                self.paused[key]=time.monotonic()+300
+                self.guards.pop(key).close()
+            elif action=='resume':
+                self.paused.pop(key,None)
+                self.restore()
+            else:
+                raise Problem('Неизвестная команда.')
 
     def dispatch(self,user,act,p):
         with self.vault.tx(False) as c:
@@ -284,14 +385,7 @@ class FolderService:
             verify(c,user,p['password'])
         if act=='release':
             with self.mutex:
-                key=p['id']
-                require(key in self.rules,'Защита уже снята.',409)
-                path=self.rules[key]['path']
-                self.save_rules({k:r for k,r in self.rules.items() if k!=key})
-                self.waiting.pop(key,None)
-                g=self.guards.pop(key,None)
-                if g:
-                    g.close()
+                path=self._remove(p['id'])
             with self.vault.tx() as c:
                 log(c,user,'Правило снято',path)
             return {}
@@ -315,32 +409,7 @@ class FolderService:
         # HTTP callers never provide a path, only an action. The desktop selects locally.
         path=validate_root(self.pick(act),self.vault.path)
         if act=='protect':
-            with self.mutex:
-                require(not self.stop_event.is_set(),'Сервер завершает работу.')
-                require(len(self.rules)<MAX_RULES,'Одновременно можно держать до 4 папок.')
-                require(not any(Path(r['path']).is_relative_to(path) or path.is_relative_to(Path(r['path'])) for r in self.rules.values()),
-                        'Эта папка уже пересекается с защищённой.')
-                g=Guard(path)
-                try:
-                    g.scan()
-                    require(g.dirs,'Не удалось открыть папку.',409)
-                    key=secrets.token_hex(12)
-                    new={**self.rules,key:dict(path=str(path),identity=root_identity(g))}
-                    self.start_watcher()
-                    previous=self.rules
-                    try:
-                        with self.vault.tx() as c:
-                            log(c,user,'Включено чтение без записи',str(path),str(len(g.files))+' файлов')
-                            self.save_rules(new)
-                    except BaseException:
-                        if self.rules is new:
-                            self.save_rules(previous)
-                        raise
-                    self.guards[key]=g
-                    return g.status()
-                except BaseException:
-                    g.close()
-                    raise
+            return self._protect(path,user=user)
         with opened(path) as guard:
             data=guard.capture()
         with self.vault.tx() as c:

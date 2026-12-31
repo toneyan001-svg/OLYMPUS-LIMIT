@@ -1,4 +1,4 @@
-"""OLYMPUS LIMIT 0.4.0 (local Windows pilot)."""
+"""OLYMPUS LIMIT 0.5.0 (local Windows pilot)."""
 import argparse
 import json
 import logging
@@ -13,12 +13,11 @@ from folders import FolderService
 import sys
 import threading
 import time
-import webbrowser
 from http import HTTPStatus
 from waitress import create_server
 from vault import Vault, Problem, require, verify, log, MIB
 
-VERSION="0.4.0"
+VERSION="0.5.0"
 STATIC=Path(__file__).resolve().parent/'static'
 ASSETS={'/':('index.html','text/html; charset=utf-8'),'/mark.svg':('mark.svg','image/svg+xml'),
         '/vault.svg':('vault.svg','image/svg+xml'),'/strings.json':('strings.json','application/json; charset=utf-8'),
@@ -323,11 +322,10 @@ def main():
         return
     with lease:
         try:
-            panel=Panel(root,app,STATIC/'mark.ico',lambda:server_for(vault,args.port,app=app)[1],
+            panel=Panel(root,app,STATIC/'mark.ico',
                         default_profile=(directory==profile().resolve()))
             if not args.background:
                 panel.show()
-                root.after(250,panel.open)
             root.mainloop()
         except Exception as exc:
             app.close()
