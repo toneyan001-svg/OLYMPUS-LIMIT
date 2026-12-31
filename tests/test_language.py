@@ -14,7 +14,8 @@ class LocaleTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name)
+        # Temp on Windows can use an 8.3 alias. Match the resolved vault root.
+        self.path = Path(temp.name).resolve()
         self.app = Service(Vault(self.path))
         self.addCleanup(self.app.close)
 
