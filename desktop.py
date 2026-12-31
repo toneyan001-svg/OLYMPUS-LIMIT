@@ -12,6 +12,7 @@ import win32event
 import win32gui as gui
 import pywintypes
 from winstart import current_shortcuts
+from language import LANGUAGES
 
 def signal_name(directory):
     tag=hashlib.sha256(os.path.normcase(str(directory)).encode('utf8')).hexdigest()[:32]
@@ -29,7 +30,8 @@ def request_show(directory):
         ev.Close()
 
 class Tray:
-    def __init__(self,icon,dispatch):
+    def __init__(self,icon,dispatch,translate):
+        self.t=translate
         self.dispatch=dispatch
         self.visible=False
         self.callback=wc.WM_USER+48
@@ -42,7 +44,7 @@ class Tray:
         self.hwnd=gui.CreateWindow(self.cls.lpszClassName,'OLYMPUS LIMIT',0,0,0,0,0,0,0,self.cls.hInstance,None)
         self.icon=gui.LoadImage(0,str(icon),wc.IMAGE_ICON,0,0,wc.LR_LOADFROMFILE|wc.LR_DEFAULTSIZE)
         self.tip=''
-        self.update('OLYMPUS LIMIT · Запуск защиты')
+        self.update('OLYMPUS LIMIT · '+self.t('Запуск защиты'))
 
     def update(self,text):
         if text==self.tip and self.visible:
@@ -65,11 +67,11 @@ class Tray:
             elif lparam in (wc.WM_RBUTTONUP,wc.WM_CONTEXTMENU):
                 menu=gui.CreatePopupMenu()
                 try:
-                    gui.AppendMenu(menu,wc.MF_STRING,1,'Панель защиты')
-                    gui.AppendMenu(menu,wc.MF_STRING,2,'Открыть LIMIT')
-                    gui.AppendMenu(menu,wc.MF_STRING,3,'Запереть архив')
+                    gui.AppendMenu(menu,wc.MF_STRING,1,self.t('Панель защиты'))
+                    gui.AppendMenu(menu,wc.MF_STRING,2,self.t('Открыть LIMIT'))
+                    gui.AppendMenu(menu,wc.MF_STRING,3,self.t('Запереть архив'))
                     gui.AppendMenu(menu,wc.MF_SEPARATOR,0,'')
-                    gui.AppendMenu(menu,wc.MF_STRING,4,'Полностью выйти…')
+                    gui.AppendMenu(menu,wc.MF_STRING,4,self.t('Полностью выйти…'))
                     x,y=gui.GetCursorPos()
                     gui.SetForegroundWindow(hwnd)
                     choice=gui.TrackPopupMenu(menu,wc.TPM_RIGHTBUTTON|wc.TPM_RETURNCMD,x,y,0,hwnd,None)
@@ -102,40 +104,100 @@ class Panel:
         self.event=win32event.CreateEvent(None,False,False,signal_name(app.vault.path))
         self.links=current_shortcuts() if default_profile else None
         self.onlogin=tk.BooleanVar(root,False)
-        self.tray=Tray(icon,lambda action:root.after_idle(self.invoke,action))
-        root.title('OLYMPUS LIMIT · Фоновая защита')
-        root.configure(bg='#0d141c',padx=25,pady=22)
+        self.tray=Tray(icon,lambda action:root.after_idle(self.invoke,action),app.language)
+        self.translate=app.language
+        self.current_language=None
+        self.labels=[]
+        self.buttons={}
+        bg,card,mint,white,muted='#0b1320','#132335','#65e7c0','#f4f8fc','#b0c4d8'
+        root.configure(bg=bg,padx=24,pady=21)
         root.resizable(False,False)
-        def label(text,pt,fg,bold=False):
-            return tk.Label(root,text=text,fg=fg,bg='#0d141c',anchor='w',justify='left',
-                            wraplength=380,font=('Segoe UI',pt,'bold' if bold else 'normal'))
-        label('OLYMPUS    /    LIMIT',18,'#f3f7fb',True).pack(anchor='w')
-        self.status=label('',11,'#79e7ca',True)
-        self.status.pack(fill='x',pady=(13,3))
-        self.note=label('',10,'#bfd0dd')
-        self.note.pack(fill='x')
-        label('Закрытие окна запирает архив. Защита папок продолжает работать в области уведомлений Windows.',10,
-              '#b2c4d5').pack(fill='x',pady=(12,8))
+        unit=root.winfo_fpixels('1i')/96
+        root.minsize(int(456*unit),1)
+        def label(parent,pt,fg,bold=False):
+            return tk.Label(parent,fg=fg,bg=parent['bg'],anchor='w',justify='left',borderwidth=0,
+                            wraplength=int(400*unit),font=('Segoe UI',pt,'bold' if bold else 'normal'))
+        def caption(widget,text):
+            self.labels.append((widget,text))
+            return widget
+        top=tk.Frame(root,bg=bg)
+        top.pack(fill='x')
+        self.logo=tk.PhotoImage(file=str(icon.with_suffix('.png')))
+        tk.Label(top,image=self.logo,bg=bg).pack(side='left',padx=(0,10))
+        brand=tk.Frame(top,bg=bg)
+        brand.pack(side='left')
+        caption(label(brand,16,white,True),'LIMIT').pack(anchor='w')
+        caption(label(brand,8,muted,True),'O L Y M P U S').pack(anchor='w')
+        caption(label(top,9,muted),'v0.4.0').pack(side='right')
+        languages=tk.Frame(root,bg='#172536',padx=4,pady=4)
+        languages.pack(fill='x',pady=(18,15))
+        for i,(code,name) in enumerate(LANGUAGES.items()):
+            languages.columnconfigure(i,weight=1,uniform='languages')
+            control=tk.Button(languages,text=name,command=lambda code=code:self.switch(code),
+                              font=('Segoe UI',10),relief='flat',bd=0,pady=5,cursor='hand2',
+                              activebackground='#285365',activeforeground=white)
+            control.grid(column=i,row=0,sticky='ew')
+            self.buttons[code]=control
+        info=tk.Frame(root,bg=card,padx=16,pady=14,highlightbackground='#26415a',highlightthickness=1)
+        info.pack(fill='x')
+        self.status=label(info,12,mint,True)
+        self.status.pack(fill='x')
+        self.note=label(info,10,muted)
+        self.note.pack(fill='x',pady=(6,0))
+        caption(label(root,10,muted),'Закрытие окна запирает архив. LIMIT продолжает работать у часов Windows.').pack(fill='x',pady=(14,10))
         if self.links:
-            self.toggle=tk.Checkbutton(root,text='Запускать при входе в Windows',variable=self.onlogin,
-                  command=self.configure_login,bg='#0d141c',fg='#dcebf7',activebackground='#0d141c',
-                  activeforeground='#79e7ca',selectcolor='#1a3541',font=('Segoe UI',10),anchor='w')
-            self.toggle.pack(fill='x',pady=(0,10))
-            self.sync_login()
-        tk.Button(root,text='Открыть LIMIT',font=('Segoe UI',11,'bold'),bg='#79e9c9',fg='#0b2721',
-                  padx=50,pady=8,borderwidth=0,command=self.open).pack(fill='x')
-        tk.Button(root,text='Полностью выйти…',font=('Segoe UI',10),bg='#0d141c',fg='#f1bea6',
-                  activebackground='#0d141c',activeforeground='#fff',borderwidth=0,
-                  pady=5,command=self.quit).pack(fill='x',pady=(8,0))
+            self.toggle=caption(tk.Checkbutton(root,variable=self.onlogin,command=self.configure_login,
+                bg=bg,fg=white,activebackground=bg,activeforeground=mint,selectcolor=card,
+                font=('Segoe UI',10),anchor='w',cursor='hand2'),'Запускать при входе в Windows')
+            self.toggle.pack(fill='x',pady=(0,9))
+        caption(tk.Button(root,font=('Segoe UI',11,'bold'),bg=mint,fg='#062e26',cursor='hand2',
+                  activebackground='#a0f9de',activeforeground='#09221f',pady=10,bd=0,command=self.open),
+                  'Открыть LIMIT').pack(fill='x')
+        caption(tk.Button(root,font=('Segoe UI',10),bg=bg,fg=muted,activebackground=bg,
+                  activeforeground='#ffbdab',cursor='hand2',bd=0,pady=4,command=self.quit),
+                  'Полностью выйти…').pack(fill='x',pady=(8,0))
         root.protocol('WM_DELETE_WINDOW',self.hide)
         self.update()
+
+    def switch(self,code):
+        try:
+            self.translate.set(code)
+        except OSError:
+            messagebox.showerror('OLYMPUS LIMIT',self.translate('Не удалось сохранить язык.'),parent=self.root)
+        self.redraw()
+
+    def redraw(self):
+        t=self.translate
+        if self.current_language!=t.code:
+            self.current_language=t.code
+            self.root.title('OLYMPUS LIMIT · '+t('Фоновая защита'))
+            for code,button in self.buttons.items():
+                active=code==t.code
+                button.configure(fg='#76f4d1' if active else '#bfd1e2',bg='#17403d' if active else '#172536')
+            for widget,text in self.labels:
+                widget.configure(text=t(text))
+            self.sync_login()
+        data=self.app.folders.summary()
+        problem=data['warning'] or data['missed'] or data['waiting']
+        note=t('Архив заперт' if self.app.vault.locked else 'Архив открыт')
+        summary=f"{t('Папки')} — {data['guarded']}   ·   {t('Файлы')} — {data['files']}"
+        if problem:
+            head=t('Нужна проверка защиты')
+            note+='\n'+(t(data['warning']) or f"{t('Недоступно папок')} — {data['waiting']} · {t('Пропусков')} — {data['missed']}")
+        elif data['guarded']:
+            head=t('Защита папок работает') if data['files'] else t('В папках пока нет файлов')
+        else:
+            head=t('Папки ещё не выбраны')
+        self.status.configure(text='●  '+head,fg='#ffbc8f' if problem else '#72ecd0' if data['guarded'] else '#d6e7fa')
+        self.note.configure(text=summary+'\n'+note)
+        self.tray.update('OLYMPUS LIMIT · '+head+' · '+summary)
 
     def sync_login(self):
         if self.links:
             try:
                 self.onlogin.set(self.links.enabled())
             except Exception:
-                self.toggle.config(text='Проверь ярлык в автозагрузке',state='disabled')
+                self.toggle.config(text=self.translate('Проверь ярлык в автозагрузке'),state='disabled')
 
     def configure_login(self):
         try:
@@ -144,7 +206,7 @@ class Panel:
             else:
                 self.links.disable()
         except Exception as exc:
-            messagebox.showerror('Автозапуск LIMIT',str(exc),parent=self.root)
+            messagebox.showerror(self.translate('Автозапуск LIMIT'),self.translate(str(exc)),parent=self.root)
         self.sync_login()
 
     def show(self):
@@ -184,7 +246,7 @@ class Panel:
                 raise OSError('Не удалось открыть браузер.')
         except Exception as exc:
             self.show()
-            messagebox.showerror('OLYMPUS LIMIT',str(exc),parent=self.root)
+            messagebox.showerror('OLYMPUS LIMIT',self.translate(str(exc)),parent=self.root)
 
     def invoke(self,action):
         if self.closed:
@@ -204,26 +266,13 @@ class Panel:
         self.app.idle()
         if win32event.WaitForSingleObject(self.event,0)==win32event.WAIT_OBJECT_0:
             self.show()
-        data=self.app.folders.summary()
-        problem=data['warning'] or data['missed'] or data['waiting']
-        note='Архив заперт' if self.app.vault.locked else 'Архив открыт'
-        summary=f"Папок — {data['guarded']}   ·   Файлов — {data['files']}"
-        if problem:
-            head='●  Нужна проверка защиты'
-            note+='\n'+(data['warning'] or f"Недоступно папок — {data['waiting']}. Пропусков — {data['missed']}.")
-        elif data['guarded']:
-            head='●  Защита папок работает'
-        else:
-            head='●  Папки ещё не выбраны'
-        self.status.configure(text=head,fg='#ffbb92' if problem else '#79e7ca')
-        self.note.configure(text=summary+'\n'+note)
-        self.tray.update('OLYMPUS LIMIT · '+head[3:]+' · '+summary)
+        self.redraw()
         self.root.after(850,self.update)
 
     def quit(self):
         self.show()
-        if messagebox.askyesno('Остановить LIMIT?',
-                'Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?',
+        if messagebox.askyesno(self.translate('Остановить LIMIT?'),
+                self.translate('Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?'),
                 icon='warning',parent=self.root):
             self.shutdown()
 

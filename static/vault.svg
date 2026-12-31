@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 312" fill="none">
+<defs>
+ <radialGradient id="halo"><stop stop-color="#13dfbd" stop-opacity=".36"/><stop offset="1" stop-color="#029885" stop-opacity="0"/></radialGradient>
+ <linearGradient id="back" x2=".8" y2="1"><stop stop-color="#69fae5"/><stop offset=".4" stop-color="#0d948c"/><stop offset="1" stop-color="#073c4b"/></linearGradient>
+ <linearGradient id="edge" x2=".3" y2=".98"><stop stop-color="#dcfff6"/><stop offset=".48" stop-color="#55fcd0"/><stop offset="1" stop-color="#0db394"/></linearGradient>
+ <linearGradient id="glass" x1=".76" y1="1" x2=".25" y2="0"><stop stop-color="#064354"/><stop offset=".45" stop-color="#0e8c86"/><stop offset="1" stop-color="#43e9bc"/></linearGradient>
+ <linearGradient id="paper" x2=".6" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#6adfd4"/></linearGradient>
+ <linearGradient id="lock" x2=".4" y2="1"><stop stop-color="#f4fffe"/><stop offset=".74" stop-color="#b4fdeb"/><stop offset="1" stop-color="#65e7c7"/></linearGradient>
+ <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".6" fill="#c3fff2" opacity=".42"/></pattern>
+ <pattern id="grid" width="84" height="42" patternUnits="userSpaceOnUse"><path d="M0 0L84 42M0 42L84 0" stroke="#6bfcdc" stroke-opacity=".13" stroke-width=".8"/></pattern>
+ <mask id="fade"><ellipse cx="250" cy="220" rx="247" ry="94" fill="url(#white)"/></mask>
+ <radialGradient id="white"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+ <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+</defs>
+<ellipse cx="250" cy="150" rx="234" ry="156" fill="url(#halo)"/>
+<path d="M0 115H500V312H0Z" fill="url(#grid)" mask="url(#fade)"/>
+<g stroke="#4ddaca" stroke-width="1">
+ <ellipse cx="254" cy="217" rx="210" ry="68" opacity=".27" stroke-dasharray="5 6"/>
+ <ellipse cx="254" cy="217" rx="174" ry="53" opacity=".32"/>
+ <ellipse cx="254" cy="217" rx="136" ry="40" opacity=".35"/>
+ <path opacity=".34" d="M85 147v-36l44-22m257 48 34 17v25M338 46l33 17v28M105 223l-31 16v21" stroke-dasharray="3 4"/>
+</g>
+<g fill="#6dfadc"><circle cx="85" cy="147" r="3"/><circle cx="420" cy="179" r="2.8"/><circle cx="338" cy="46" r="2"/><circle cx="74" cy="260" r="2"/><circle cx="157" cy="265" r="3"/><circle cx="387" cy="253" r="3"/><path d="M116 47v12m-6-6h12m283 27v14m-7-7h14M77 182v8m-4-4h8" stroke="#a6f8eb" stroke-width="1.6"/></g>
+<path d="M125 212L251 163L386 208L246 270Z" fill="#092637" filter="url(#blur)"/>
+<path d="M144 212L247 263L372 204L288 193Z" fill="#36ffd0" opacity=".48" filter="url(#blur)"/>
+<path d="M134 75Q130 59 143 54L191 32Q200 28 210 34L232 48 299 24Q310 20 313 32L345 168 168 247Z" fill="url(#back)" stroke="url(#edge)" stroke-width="2"/>
+<path d="M143 77L188 54Q197 50 205 53L228 63 309 31 340 161 167 230Z" fill="#075265" opacity=".55"/>
+<path d="M150 100Q146 94 153 89L311 39Q320 36 322 44L345 155 180 220Z" fill="#77e6db" stroke="#bbfff3" stroke-width="2"/>
+<path d="M158 109Q155 101 165 97L324 55Q335 52 336 65L344 164 183 225Z" fill="url(#paper)" stroke="white" stroke-width="2"/>
+<path d="M158 121L345 73 350 178 176 248Z" fill="#64cfc5" stroke="#d0fff6" stroke-width="2"/>
+<path d="M168 245L172 134Q172 121 184 118L335 79Q348 76 353 82L358 88 347 189Q346 199 334 204L190 258Q176 263 168 245Z" fill="url(#edge)" stroke="#bcffef" stroke-width="1.3"/>
+<path id="front" d="M176 243L183 137Q184 126 194 123L348 84Q361 81 359 96L346 193Q345 201 335 205L191 258Q175 263 176 243Z" fill="url(#glass)" stroke="url(#edge)" stroke-width="2"/>
+<use href="#front" fill="url(#dots)" opacity=".4"/>
+<path d="M190 152L188 138Q188 131 196 129L339 92" stroke="white" stroke-width="1.4" opacity=".65"/>
+<path d="M192 251L335 199" stroke="#7bffdc" stroke-width="1.2" opacity=".65"/>
+<g transform="matrix(1 -.306 -.08 1 270 174)">
+ <rect x="-32" y="-13" width="65" height="57" rx="12" fill="#003d4f" opacity=".7" filter="url(#blur)"/>
+ <path d="M-18-8V-23A18 18 0 0 1 18-23V-8" stroke="#084559" stroke-width="13"/>
+ <path d="M-18-10V-25A18 18 0 0 1 18-25V-10" stroke="url(#lock)" stroke-width="9"/>
+ <rect x="-30" y="-12" width="62" height="51" rx="10" fill="#007c75"/>
+ <rect x="-32" y="-15" width="62" height="50" rx="10" fill="url(#lock)" stroke="white" stroke-width="1.4"/>
+ <path d="M-5 11A7 7 0 1 1 3 11L4 21H-6Z" fill="#076458"/>
+</g>
+</svg>

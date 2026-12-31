@@ -15,10 +15,37 @@ def save(page,name):
     path=os.getenv('LIMIT_SHOTS')
     if path:
         page.screenshot(path=str(Path(path)/('limit-'+name+'.png')))
+def language(page,code):
+    page.locator(f'[data-act=language][data-id={code}]').click()
+    expect(page.locator('html')).to_have_attribute('lang',code)
+    expect(page.locator('[data-act=language][aria-pressed=true]')).to_have_attribute('lang',code)
+
+
+def layouts(page):
+    for code,title in [('en','Protection overview'),('hy','Պաշտպանության ամփոփում'),('ru','Обзор защиты')]:
+        language(page,code)
+        page.locator('.navline button[data-id=home]').click()
+        expect(page.locator('h1')).to_have_text(title)
+        save(page,'home-'+code)
+        for width in (1024,768,390,320):
+            page.set_viewport_size({'width':width,'height':820})
+            for tab in ('home','settings','windows','team','audit','trash','review','lab','folder'):
+                page.locator(f'.navline button[data-id={tab}]').click()
+                page.locator(f'button.active[data-id={tab}]').wait_for()
+                delta=page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                assert delta<=1,(code,width,tab,delta)
+                if width==390 and tab=='home':
+                    save(page,'mobile-'+code)
+                if width==390 and tab=='folder' and code=='ru':
+                    save(page,'phone')
+        page.set_viewport_size({'width':1366,'height':862})
+
+
 def login(page,url):
     page.goto(url)
     page.locator('[name=password]').fill(PW)
     click(page,'Войти')
+    page.locator('.navline [data-id=folder]').click()
     page.wait_for_selector('#search')
 def test(url,desktop=False):
     with sync_playwright() as p:
@@ -32,12 +59,33 @@ def test(url,desktop=False):
             if page.locator('#auth').wait_for(state='visible') is None and page.locator('[name=confirm]').count():
                 save(page,'setup')
                 page.locator('[name=password]').fill(PW)
+                language(page,'en')
+                expect(page.locator('[name=password]')).to_have_value(PW)
+                expect(page.locator('[name=password]')).to_have_attribute('type','password')
+                page.locator('[name=confirm]').fill(PW+'x')
+                click(page,'Create vault')
+                expect(page.locator('.error')).to_have_text('Passwords do not match.')
+                language(page,'hy')
+                page.locator('[data-act=eye]').first.click()
+                expect(page.locator('[name=password]')).to_have_attribute('type','text')
+                page.locator('[data-act=eye]').first.click()
+                click(page,'Ստեղծել պահոց')
+                expect(page.locator('.error')).to_have_text('Գաղտնաբառերը չեն համընկնում։')
+                language(page,'ru')
                 page.locator('[name=confirm]').fill(PW)
                 click(page,'Создать хранилище')
             else:
                 login(page,url)
+            page.locator('.navline').wait_for()
+            save(page,'home')
+            page.locator('.navline [data-id=folder]').click()
             page.wait_for_selector('#search')
             save(page,'empty')
+            page.locator('#search').fill('ABC')
+            language(page,'en')
+            expect(page.locator('#search')).to_have_value('ABC')
+            language(page,'ru')
+            page.locator('#search').fill('')
             click(page,'Импорт владельца')
             docs=['Договор аренды.txt','Ստուգում.txt','Agreements.txt']
             page.locator('[type=file]').set_input_files([dict(name=n,mimeType='text/plain',buffer=b'test example') for n in docs])
@@ -74,6 +122,9 @@ def test(url,desktop=False):
             expect(page.locator('dialog')).not_to_be_visible()
             page.locator('button[data-id=review]').click()
             page.locator('[data-pick]').check()
+            language(page,'hy')
+            expect(page.locator('[data-pick]')).to_be_checked()
+            language(page,'ru')
             click(page,'Одобрить выбранные')
             page.locator('dialog [name=password]').fill(PW)
             click(page,'Подтвердить')
@@ -98,6 +149,15 @@ def test(url,desktop=False):
                     page.locator('.item h3').evaluate_all(
                         "els => els.forEach(el => {el.textContent='… / '+el.textContent.split(String.fromCharCode(92)).pop()})")
                     save(page,'windows')
+                click(page,'Обзор')
+                expect(page.locator('.metric b')).to_have_text(['2','1','2','0'])
+                save(page,'protected')
+                language(page,'hy')
+                save(page,'protected-hy')
+                language(page,'en')
+                save(page,'protected-en')
+                language(page,'ru')
+                click(page,'Папки Windows')
                 click(page,'Сравнить')
                 page.locator('dialog [name=password]').fill(PW)
                 click(page,'Выбрать папку')
@@ -113,26 +173,27 @@ def test(url,desktop=False):
             click(page,'Запустить испытание')
             page.get_by_text('Проверка пройдена').wait_for()
             save(page,'lab')
-            for width in (1024,768,390,320):
-                page.set_viewport_size({'width':width,'height':820})
-                for tab in ('settings','windows','team','audit','trash','review','folder'):
-                    page.locator(f'button[data-id={tab}]').click()
-                    page.locator(f'button.active[data-id={tab}]').wait_for()
-                    delta=page.evaluate("document.documentElement.scrollWidth - innerWidth")
-                    assert delta<=1,(width,tab,delta)
-                if width==390:
-                    save(page,'phone')
+            layouts(page)
             click(page,'Настройки')
             click(page,'Запереть архив')
             click(page,'Запереть')
             page.locator('#auth').wait_for()
+            language(page,'hy')
+            page.reload()
+            expect(page.locator('#auth h2')).to_have_text('Մուտք պահոց')
+            save(page,'login-hy')
+            language(page,'en')
+            page.locator('[name=password]').fill('wrong-example-password')
+            click(page,'Sign in')
+            expect(page.locator('.error')).to_have_text('Could not open the vault. Check the owner password and database integrity.')
+            language(page,'ru')
             login(page,url.split('#')[0])
             click(page,'Выйти')
             page.locator('#auth').wait_for()
             login(page,url.split('#')[0])
             assert page.locator('#files .item').count()==2
             assert not errs,errs
-            print('Browser: setup, import, edit, restore, download, review, checkpoint, trash, lab, responsive layout, logout & login OK')
+            print('Browser: setup, import, edit, restore, download, review, checkpoint, trash, lab, RU/EN/HY responsive layouts, logout & login OK')
         except Exception:
             print(page.locator('body').inner_text()[-1300:],errs)
             save(page,'error')

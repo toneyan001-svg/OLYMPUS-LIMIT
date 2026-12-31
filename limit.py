@@ -1,4 +1,4 @@
-"""OLYMPUS LIMIT 0.3.0 (local Windows pilot)."""
+"""OLYMPUS LIMIT 0.4.0 (local Windows pilot)."""
 import argparse
 import json
 import logging
@@ -8,6 +8,7 @@ import secrets
 import queue
 import sqlcipher3 as sqlite3
 import sqlite3 as legacy_sqlite
+from language import Language
 from folders import FolderService
 import sys
 import threading
@@ -17,9 +18,10 @@ from http import HTTPStatus
 from waitress import create_server
 from vault import Vault, Problem, require, verify, log, MIB
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 STATIC=Path(__file__).resolve().parent/'static'
 ASSETS={'/':('index.html','text/html; charset=utf-8'),'/mark.svg':('mark.svg','image/svg+xml'),
+        '/vault.svg':('vault.svg','image/svg+xml'),'/strings.json':('strings.json','application/json; charset=utf-8'),
         '/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript')}
 HEADERS=[('Cache-Control','no-store'),('X-Frame-Options','DENY'),('X-Content-Type-Options','nosniff'),
          ('Referrer-Policy','no-referrer'),('Cross-Origin-Resource-Policy','same-origin'),
@@ -29,6 +31,9 @@ HEADERS=[('Cache-Control','no-store'),('X-Frame-Options','DENY'),('X-Content-Typ
 class Service:
     def __init__(self,vault,picker=None):
         self.vault=vault
+        self.language=Language(vault.path)
+        if isinstance(picker,Picker):
+            picker.translate=self.language
         self.start_token=secrets.token_urlsafe(32)
         self.lock=threading.RLock()
         self.folders=FolderService(vault,picker,persistent=picker is not None)
@@ -44,7 +49,7 @@ class Service:
         return self.url()+('' if self.vault.db.exists() else '#'+self.start_token)
 
     def ready(self):
-        return dict(ready=self.vault.initialized(),sealed=self.vault.locked,
+        return dict(language=self.language.code,ready=self.vault.initialized(),sealed=self.vault.locked,
                     legacy=self.vault.legacy.exists() and not self.vault.db.exists())
 
     def close(self):
@@ -67,6 +72,10 @@ class Service:
             now=time.monotonic()
             if act=='ready':
                 return self.ready()
+            if act=='language':
+                # Appearance only. This also works before the first unlock.
+                self.language.set(p['code'])
+                return {'language':self.language.code}
             self.sessions={k:v for k,v in self.sessions.items() if now-v[1]<900 and now-v[2]<28800}
             self.failures=[x for x in self.failures if now-x<60]
             if act in ('login','setup','migrate') or 'password' in p:
@@ -96,7 +105,7 @@ class Service:
                 require(token in self.sessions and not self.vault.locked,'Сеанс завершён. Войди снова.',401)
                 user,_,created=self.sessions[token]
                 if act=='presence':
-                    return {'active':True}
+                    return {'active':True,'language':self.language.code}
                 if act=='logout':
                     del self.sessions[token]
                     return {}
@@ -164,6 +173,7 @@ class Picker:
     """Only a local interactive desktop can return a folder. No paths from HTTP."""
     def __init__(self,root):
         self.root=root
+        self.translate=str
         self.requests=queue.Queue()
         self.stopped=threading.Event()
         root.after(100,self.poll)
@@ -189,7 +199,7 @@ class Picker:
                 self.root.attributes('-topmost',True)
                 captions={'snapshot':'Сохранить зашифрованный снимок','protect':'Запретить изменение файлов до отключения защиты',
                           'compare':'Сравнить файлы с зашифрованным снимком'}
-                data.append(askdirectory(parent=self.root,title='LIMIT • '+captions[act],mustexist=True))
+                data.append(askdirectory(parent=self.root,title='LIMIT • '+self.translate(captions[act]),mustexist=True))
             finally:
                 self.root.attributes('-topmost',False)
                 done.set()
@@ -297,7 +307,7 @@ def main():
     except Exception as exc:
         if args.headless:
             raise
-        messagebox.showerror('OLYMPUS LIMIT',str(exc))
+        messagebox.showerror('OLYMPUS LIMIT',Language(args.data)(str(exc)))
         return
     if args.headless:
         print(app.first_url(),flush=True)
@@ -321,7 +331,7 @@ def main():
             root.mainloop()
         except Exception as exc:
             app.close()
-            messagebox.showerror('OLYMPUS LIMIT',str(exc))
+            messagebox.showerror('OLYMPUS LIMIT',Language(args.data)(str(exc)))
             raise
 
 

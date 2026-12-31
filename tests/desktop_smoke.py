@@ -26,6 +26,12 @@ with tempfile.TemporaryDirectory(dir=Path.cwd().parent) as tmp:
     panel=Panel(root,app,STATIC/'mark.ico',lambda:None)
     try:
         assert panel.tray.visible
+        for code,caption in [('en','Open LIMIT'),('hy','Բացել LIMIT-ը'),('ru','Открыть LIMIT')]:
+            panel.buttons[code].invoke()
+            root.update_idletasks()
+            assert app.ready()['language']==code
+            assert any(widget['text']==caption for widget,_ in panel.labels)
+            assert 3*max(b.winfo_reqwidth() for b in panel.buttons.values())<=root.winfo_reqwidth()
         assert request_show(v.path)
         assert win32event.WaitForSingleObject(panel.event,400)==0
         token=app.handle('login',{'user':'owner','password':pw},'')['token']

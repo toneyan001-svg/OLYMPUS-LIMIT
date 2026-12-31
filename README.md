@@ -6,21 +6,35 @@
 
 [Download for Windows](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md) · [Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
 
-**0.3.0 · Public pilot · Russian interface.** Try a separate folder of sample files first. Folder protection runs in the Windows notification area. The optional login shortcut restores selected folders for the current Windows user. Closing the control panel locks the vault while keeping file handles active. Exiting LIMIT, signing out or stopping its process releases those handles. This build has no pre-login Windows service.
+**0.4.0 · Public pilot · Русский · English · Հայերեն.** Try a separate folder of sample files first. Folder protection runs in the Windows notification area. The optional login shortcut restores selected folders for the current Windows user. Closing the control panel locks the vault while keeping file handles active. Exiting LIMIT, signing out or stopping its process releases those handles. This build has no pre-login Windows service.
 
-![Folder protection and encrypted snapshots in the LIMIT desktop application](docs/folders.png)
+![Protection overview in OLYMPUS LIMIT using a test folder](docs/overview.png)
+
+Choose your language in the Windows panel or at the top of the sign-in page. The setting stays on this PC and applies across the local profile. Windows and browser dialogs follow their own language settings.
 
 ## Quick start
 
 1. Extract the Windows x64 release to a stable location. Run the EXE as your normal Windows user. This pilot is unsigned. Check the SHA-256 file and keep Windows security controls on.
 2. Set a unique password for the **owner** account. There is no password recovery service.
-3. Use **Папки Windows → Запретить запись** to protect a test folder. Close other editors first. Check the protected count and any skipped files.
-4. Select **Запускать при входе в Windows** in the desktop panel to start automatically. Use the icon near the clock to reopen LIMIT. Use **Снять запрет** to remove a folder rule permanently.
+3. Use **Windows folders → Block writes** to protect a test folder. Close other editors first. Check the protected count and any skipped files.
+4. Select **Start when I sign in to Windows** in the desktop panel to start automatically. Use the icon near the clock to reopen LIMIT. Use **Remove lock** to remove a folder rule permanently.
 5. Keep independent backups. The SQLCipher database protects stored documents and snapshots at rest. Original files on disk and exported ZIP files remain unencrypted.
+
+## Արագ մեկնարկ
+
+1. Սկզբում ընտրիր **Հայերեն** և ստեղծիր պահոց։ Պահիր **owner** հաշվի գաղտնաբառը։ Այն վերականգնել հնարավոր չէ։
+2. «Ամփոփում» բաժնում սեղմիր **Պաշտպանել պանակը** և ընտրիր փորձնական պանակ։ Փակիր բաց խմբագրիչները։ Ստուգիր պաշտպանված ֆայլերի քանակը «Windows-ի պանակներ» բաժնում։
+3. Պատուհանը փակելիս արգելքները պահպանվում են։ Ծրագրից լրիվ դուրս գալու դեպքում դրանք հանվում են։ Գաղտնագրվում են պահոցում պահվող պատճենները։ Բնօրինակներն ու արտահանված ZIP ֆայլերը մնում են չգաղտնագրված։
 
 ## Руководство на русском
 
-OLYMPUS LIMIT 0.3.0 хранит версии документов и блокирует запись в открытые им файлы Windows. Работает локально в профиле пользователя. Начни с тестовой папки.
+OLYMPUS LIMIT 0.4.0 хранит версии документов и блокирует запись в открытые им файлы Windows. Работает локально в профиле пользователя. Начни с тестовой папки.
+
+## Язык и обзор защиты
+
+Кнопки **Русский**, **English** и **Հայերեն** доступны в панели Windows и вверху страницы до и после входа. Выбор хранится в файле language.txt в профиле LIMIT. В этом файле только код языка. Системные кнопки диалогов Windows и встроенные подсказки браузера могут остаться на языке системы.
+
+На странице «Обзор» владелец видит число файлов с запретом записи и список недавних действий. Чтобы начать, нажми **Защитить папку**, введи пароль владельца и выбери отдельную тестовую папку. Если есть пропуски, открой **Папки Windows**. Само присутствие значка у часов не означает, что все файлы защищены. Сотрудники после входа попадают в «Документы».
 
 ## Первый запуск
 
