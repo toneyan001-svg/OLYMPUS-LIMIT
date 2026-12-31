@@ -1,0 +1,66 @@
+"""Exercise the frozen executable in a private test profile, without registering logon."""
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import sys
+import time
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from folders import FolderService
+from vault import Vault
+def stop_fixture(proc):
+    # End only the isolated child created by this test, including the one-file loader.
+    if proc.poll() is None:
+        subprocess.run(['taskkill.exe','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,check=True)
+        proc.wait(timeout=10)
+
+def may_write(p):
+    try:
+        with p.open('ab'):
+            return True
+    except PermissionError:
+        return False
+
+def main():
+    executable=Path('dist/OLYMPUS-LIMIT.exe').resolve(strict=True)
+    with tempfile.TemporaryDirectory(dir=Path.cwd().parent) as t:
+        base=Path(t)
+        docs=base/'Example'
+        docs.mkdir()
+        item=docs/'contract.txt'
+        item.write_bytes(b'example')
+        vault=Vault(base/'private')
+        password=secrets.token_urlsafe(24)
+        vault.setup(password)
+        manager=FolderService(vault,lambda _:docs,persistent=True)
+        try:
+            manager.dispatch('owner','protect',dict(password=password))
+        finally:
+            manager.close()
+            vault.close()
+        assert may_write(item)
+        args=[str(executable),'--background','--data',str(vault.path)]
+        for repetition in (1,2):
+            proc=subprocess.Popen(args,cwd=t,creationflags=subprocess.CREATE_NO_WINDOW)
+            try:
+                end=time.monotonic()+35
+                while may_write(item):
+                    if proc.poll() is not None or time.monotonic()>end:
+                        raise RuntimeError('Background startup failed.')
+                    time.sleep(.25)
+                assert item.read_bytes()==b'example'
+                if repetition==1:
+                    duplicate=subprocess.Popen(args,cwd=t,creationflags=subprocess.CREATE_NO_WINDOW)
+                    try:
+                        assert duplicate.wait(timeout=22)==0
+                    finally:
+                        stop_fixture(duplicate)
+                    assert not may_write(item)
+            finally:
+                stop_fixture(proc)
+            assert may_write(item)
+            print(f'Background launch {repetition} restored guard before vault unlock. Shutdown released it.')
+
+if __name__=='__main__':
+    main()
