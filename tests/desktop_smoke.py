@@ -82,7 +82,8 @@ def main():
             assert root.state()=='withdrawn' and panel.tray.visible
             locked()
             with patch.object(panel,'prompt',return_value={}):
-                click('details'+key)
+                with patch.object(arc,'menu',side_effect=lambda _,items:items[-1][1]()):
+                    click('details'+key)
             item.open('ab').close()
             assert not app.folders.status()
             print('Native: RU/EN/HY, selection, cancel, one-click protection, pause, resume, close and remove OK')
@@ -127,6 +128,31 @@ def main():
             assert v.locked and not app.sessions and not app.folders.status()
             assert app.host is None
             print('Native vault: create, import, history, export, snapshot, owner rules and sealing OK')
+            panel.from_explorer(folder)
+            settle()
+            assert panel.pending and not app.folders.rules
+            click('smart')
+            assert panel.records[0]['observed']==1
+            key=panel.records[0]['id']
+            click('action'+key)
+            locked()
+            with patch.object(panel,'prompt',return_value={}):
+                click('action'+key)
+            item.open('ab').close()
+            click('settings')
+            with patch.object(panel,'prompt',return_value=dict(password=pw)):
+                click('control')
+            assert app.folders.control and not app.sessions and v.locked
+            click('folders')
+            with patch.object(panel,'prompt',side_effect=[{},None]):
+                panel.forget_smart(panel.records[0])
+                settle()
+            assert app.folders.rules
+            with patch.object(panel,'prompt',side_effect=[{},dict(password=pw)]):
+                panel.forget_smart(panel.records[0])
+                settle()
+            assert not app.folders.rules and app.host is None
+            print('Smart mode, manual lock, review, owner approval and cancel OK')
         finally:
             panel.shutdown()
         item.open('ab').close()

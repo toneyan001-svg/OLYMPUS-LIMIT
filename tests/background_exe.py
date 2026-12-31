@@ -45,12 +45,18 @@ def main():
         quick.mkdir()
         quick_item=quick/'example.txt'
         quick_item.write_bytes(b'quick')
+        smart=base/'Watching'
+        smart.mkdir()
+        samples=[smart/(str(i)+'.txt') for i in range(8)]
+        for p in samples:
+            p.write_bytes(b'original')
         for repetition in (1,2,3):
             if repetition==3:
                 fresh=Vault(base/'fresh')
                 manager=FolderService(fresh,lambda _:quick,persistent=True)
                 try:
                     manager.protect_local(manager.preview(quick))
+                    manager.smart_local(manager.preview(smart))
                 finally:
                     manager.close()
                     fresh.close()
@@ -67,6 +73,13 @@ def main():
                 assert item.read_bytes()==(b'example' if repetition<3 else b'quick')
                 if repetition==3:
                     assert not fresh.db.exists()
+                    for f in samples[:5]:
+                        f.write_bytes(b'edited document')
+                    until=time.monotonic()+7
+                    while may_write(samples[-1]) and time.monotonic()<until:
+                        time.sleep(.1)
+                    assert not may_write(samples[-1])
+                    print('Packaged smart protection observed bulk edits and blocked a subsequent write.')
                 if repetition==1:
                     duplicate=subprocess.Popen(args,cwd=t,creationflags=subprocess.CREATE_NO_WINDOW)
                     try:

@@ -1,4 +1,4 @@
-"""OLYMPUS LIMIT 0.5.0 (local Windows pilot)."""
+"""OLYMPUS LIMIT 0.6.0 (local Windows pilot)."""
 import argparse
 import json
 import logging
@@ -17,7 +17,7 @@ from http import HTTPStatus
 from waitress import create_server
 from vault import Vault, Problem, require, verify, log, MIB
 
-VERSION="0.5.0"
+VERSION="0.6.0"
 STATIC=Path(__file__).resolve().parent/'static'
 ASSETS={'/':('index.html','text/html; charset=utf-8'),'/mark.svg':('mark.svg','image/svg+xml'),
         '/vault.svg':('vault.svg','image/svg+xml'),'/strings.json':('strings.json','application/json; charset=utf-8'),
@@ -130,6 +130,22 @@ class Service:
                     self.failures.append(now)
                 raise
 
+    def owner_check(self,password,*,create=False):
+        """One native approval. Do not retain a session or replace a signed-in user."""
+        with self.lock:
+            self.idle()
+            sealed=self.vault.locked
+            try:
+                if create:
+                    require(not self.folders.control and not self.ready()['legacy'],'Нужен владелец.',403)
+                    auth=self.handle('setup',dict(password=password,key=self.start_token),'')
+                else:
+                    auth=self.handle('login',dict(user='owner',password=password),'')
+                self.sessions.pop(auth['token'],None)
+            finally:
+                if sealed:
+                    self.vault.close()
+
     def __call__(self,env,start):
         status=200
         mime='application/json; charset=utf-8'
@@ -238,6 +254,7 @@ def main():
     parser.add_argument('--data',type=Path,default=profile())
     parser.add_argument('--port',type=int,default=0)
     mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--select',type=Path,help='Preview a local folder in the Windows app.')
     mode.add_argument('--headless',action='store_true')
     mode.add_argument('--background',action='store_true',help='Start folder protection in the Windows notification area.')
     parser.add_argument('--self-test',action='store_true')
@@ -294,6 +311,9 @@ def main():
         try:
             lease=acquire(directory)
         except Problem:
+            if args.select:
+                from integration import submit
+                submit(directory,args.select)
             if not args.headless and (request_show(directory) if not args.background else True):
                 root.destroy()
                 return
@@ -326,6 +346,8 @@ def main():
                         default_profile=(directory==profile().resolve()))
             if not args.background:
                 panel.show()
+                if args.select:
+                    panel.from_explorer(args.select)
             root.mainloop()
         except Exception as exc:
             app.close()

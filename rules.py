@@ -15,6 +15,7 @@ UI_FORBIDDEN=1
 
 class RuleBook:
     def __init__(self,directory):
+        self.control=False
         self.path=Path(directory).resolve()/'folders.dpapi'
         self.entropy=hashlib.sha256(('OLYMPUS LIMIT folders v1|'+os.path.normcase(str(self.path.parent))).encode('utf8')).digest()
 
@@ -27,6 +28,9 @@ class RuleBook:
             desc,data=win32crypt.CryptUnprotectData(self.path.read_bytes(),self.entropy,None,None,UI_FORBIDDEN)
             obj=json.loads(data)
             records=obj['folders']
+            if type(obj.get('control',False)) is not bool:
+                raise ValueError()
+            self.control=obj.get('control',False)
             if desc!=LABEL or obj['version']!=1 or not isinstance(records,dict) or len(records)>MAX_RULES:
                 raise ValueError()
             for key,entry in records.items():
@@ -34,6 +38,14 @@ class RuleBook:
                     raise ValueError()
                 if type(entry.get('quick',False)) is not bool:
                     raise ValueError()
+                if type(entry.get('smart',False)) is not bool or (entry.get('smart') and not entry.get('quick')):
+                    raise ValueError()
+                if 'alert' in entry:
+                    a=entry['alert']
+                    if not (entry.get('smart') and isinstance(a,dict) and isinstance(a['reason'],str)
+                            and type(a['ts']) is int and type(a['count']) is int
+                            and isinstance(a['examples'],list) and all(isinstance(n,str) for n in a['examples'])):
+                        raise ValueError()
                 if not Path(entry['path']).is_absolute():
                     raise ValueError()
             return records
@@ -44,7 +56,7 @@ class RuleBook:
         tmp=None
         try:
             require(len(records)<=MAX_RULES,'Превышен лимит папок.')
-            raw=json.dumps(dict(version=1,folders=records),ensure_ascii=False).encode('utf8')
+            raw=json.dumps(dict(version=1,folders=records,control=self.control),ensure_ascii=False).encode('utf8')
             blob=win32crypt.CryptProtectData(raw,LABEL,self.entropy,None,None,UI_FORBIDDEN)
             require(len(blob)<=65536,'Имена папок слишком длинные для сохранения.')
             with tempfile.NamedTemporaryFile(dir=self.path.parent,prefix='folders-',suffix='.partial',delete=False) as file:

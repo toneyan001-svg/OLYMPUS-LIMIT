@@ -11,6 +11,7 @@ import threading
 import time
 import zipfile
 from rules import RuleBook, MAX_RULES
+from smart import Monitor, Recovery
 from vault import Problem, require, verify, log, sha, capacity, rows, MIB
 
 kernel=ct.WinDLL('kernel32',use_last_error=True)
@@ -188,6 +189,7 @@ class FolderService:
         self.vault=vault
         self.pick=picker
         self.guards={}
+        self.monitors={}
         self.mutex=threading.RLock()
         self.stop_event=threading.Event()
         self.worker=None
@@ -218,13 +220,180 @@ class FolderService:
             self.book.write(records)
         self.rules=records
 
+    def _point(self,key):
+        return Recovery(self.vault.path,key)
+
+    @staticmethod
+    def _failure(reason):
+        return dict(reason=reason,count=0,examples=[],ts=int(time.time()))
+
+    def _arm(self,key,guard,*,new=False):
+        point=self._point(key)
+        monitor=Monitor(guard)
+        try:
+            if new:
+                # Capture through separately pinned handles so any strict rule
+                # remains active until the recovery point and policy are durable.
+                first=monitor.index()
+                with opened(guard.root) as frozen:
+                    require(root_identity(frozen)==root_identity(guard),'Папка изменилась. Выбери её ещё раз.')
+                    point.save(frozen.capture())
+                point.checkpoint(first)
+                previous=first
+            else:
+                point.read()
+                previous=point.checkpoint()
+            alert=monitor.start(previous)
+            self.monitors[key]=monitor
+            return alert
+        except BaseException:
+            monitor.detach()
+            raise
+
+    def smart_local(self,selection):
+        require(self.book is not None and self.pick is not None,'Выбор папки доступен в настольной версии.')
+        chosen,identity=selection
+        path=validate_root(chosen,self.vault.path)
+        with self.mutex:
+            self._room(path)
+            guard=Guard(path)
+            key=secrets.token_hex(12)
+            try:
+                guard.dirs[path]=pin(path,True)
+                require(root_identity(guard)==identity,'Папка изменилась. Выбери её ещё раз.')
+                alert=self._arm(key,guard,new=True)
+                record=dict(path=str(path),identity=identity,quick=True,smart=True)
+                self.start_watcher()
+                self.save_rules({**self.rules,key:record})
+            except BaseException:
+                if key in self.monitors:
+                    self.monitors.pop(key).detach()
+                guard.close()
+                self._point(key).discard()
+                raise
+            if alert:
+                self._trip(key,alert)
+            return key
+
+    def _convert(self,key):
+        # Hold the original locks until both the recovery point and new rule are durable.
+        require(key in self.guards and not self.rules[key].get('smart'),'Проверь защиту папок')
+        old=self.guards[key]
+        guard=Guard(old.root)
+        try:
+            guard.dirs[old.root]=pin(old.root,True)
+            require(root_identity(guard)==self.rules[key]['identity'],'Папка изменилась. Выбери её ещё раз.')
+            alert=self._arm(key,guard,new=True)
+            self.save_rules({**self.rules,key:{**self.rules[key],'smart':True}})
+        except BaseException:
+            if key in self.monitors:
+                self.monitors.pop(key).detach()
+            guard.close()
+            self._point(key).discard()
+            raise
+        self.guards.pop(key).close()
+        if alert:
+            self._trip(key,alert)
+
+    def _trip(self,key,alert):
+        monitor=self.monitors.pop(key,None)
+        guard=monitor.detach() if monitor else self.guards[key]
+        self.guards[key]=guard
+        try:
+            guard.scan()
+        except Exception:
+            guard.issue(guard.root,'не удалось завершить обход')
+        alert['examples']=[s[-130:] for s in alert['examples'][:4]]
+        updated={**self.rules,key:{**self.rules[key],'alert':alert}}
+        try:
+            self.save_rules(updated)
+        except Exception:
+            # Keep locks in memory even if storage fails.
+            self.rules=updated
+            self.warning='Не удалось сохранить тревогу. Проверь свободное место.'
+
+    def check_changes(self,force=False):
+        with self.mutex:
+            for key,monitor in list(self.monitors.items()):
+                try:
+                    alert=monitor.poll(force)
+                except Exception:
+                    alert=self._failure('checks')
+                if alert:
+                    self._trip(key,alert)
+
+    def _smart_action(self,key,action,destination):
+        point=self._point(key)
+        if action=='export':
+            point.export(destination)
+            return
+        if action=='lock':
+            require(key in self.monitors,'Проверь защиту папок')
+            self._trip(key,self._failure('manual'))
+            return
+        if action=='update':
+            require(key in self.monitors,'Проверь защиту папок')
+            self.check_changes(True)
+            require(key in self.monitors,'Проверь защиту папок')
+            monitor=self.monitors[key]
+            with opened(monitor.root) as frozen:
+                require(root_identity(frozen)==self.rules[key]['identity'],'Папка изменилась. Выбери её ещё раз.')
+                content=frozen.capture()
+                self.check_changes(True)
+                require(key in self.monitors,'Проверь защиту папок')
+                point.save(content)
+                point.checkpoint(monitor.burst.index)
+            return
+        if action=='rearm':
+            require(key in self.guards and self.rules[key].get('alert'),'Проверь защиту папок')
+            guard=self.guards[key]
+            point.read()
+            fresh=Guard(guard.root)
+            monitor=None
+            try:
+                fresh.dirs[fresh.root]=pin(fresh.root,True)
+                require(root_identity(fresh)==self.rules[key]['identity'],'Папка изменилась. Выбери её ещё раз.')
+                monitor=Monitor(fresh)
+                monitor.start()
+                point.checkpoint(monitor.burst.index)
+                record=dict(self.rules[key])
+                del record['alert']
+                self.save_rules({**self.rules,key:record})
+            except BaseException:
+                if monitor:
+                    monitor.detach()
+                fresh.close()
+                raise
+            self.monitors[key]=monitor
+            self.guards.pop(key).close()
+            return
+        if action=='retry' and key in self.waiting:
+            self.restore()
+            return
+        raise Problem('Неизвестная команда.')
+
+    def set_control(self,enabled):
+        with self.mutex:
+            require(self.book is not None and type(enabled) is bool)
+            previous=self.book.control
+            self.book.control=enabled
+            try:
+                self.save_rules(self.rules)
+            except BaseException:
+                self.book.control=previous
+                raise
+
+    @property
+    def control(self):
+        return bool(self.book and self.book.control)
+
     def restore(self):
         """Reacquire only a user-selected folder with the recorded filesystem identity."""
         with self.mutex:
             if self.stop_event.is_set():
                 return
             for key,rec in self.rules.items():
-                if key in self.guards:
+                if key in self.guards or key in self.monitors:
                     continue
                 if self.paused.get(key,0)>time.monotonic():
                     continue
@@ -234,13 +403,22 @@ class FolderService:
                     require(rec.get('quick') is True or self.vault.db.is_file(),'База отсутствует. Проверь архив.')
                     path=validate_root(rec['path'],self.vault.path)
                     require(not any(x.root.is_relative_to(path) or path.is_relative_to(x.root)
-                                    for x in self.guards.values()),'Папки пересекаются.')
+                                    for x in [*self.guards.values(),*self.monitors.values()]),'Папки пересекаются.')
                     g=Guard(path)
                     g.dirs[path]=pin(path,True)
                     require(root_identity(g)==rec['identity'],
                             'По этому пути другой каталог. Удали прежнее правило и выбери папку заново.')
-                    g.scan()
-                    self.guards[key]=g
+                    if rec.get('smart') and not rec.get('alert'):
+                        try:
+                            alert=self._arm(key,g)
+                        except Exception:
+                            self.guards[key]=g
+                            alert=self._failure('copy')
+                        if alert:
+                            self._trip(key,alert)
+                    else:
+                        g.scan()
+                        self.guards[key]=g
                     self.waiting.pop(key,None)
                 except BaseException as e:
                     if g:
@@ -250,8 +428,13 @@ class FolderService:
                     self.waiting[key]=str(e) if isinstance(e,Problem) else 'Нет доступа к исходной папке. Проверю снова.'
 
     def watch(self):
-        while not self.stop_event.wait(4):
+        deadline=time.monotonic()+4
+        while not self.stop_event.wait(.15):
             with self.mutex:
+                self.check_changes()
+                if time.monotonic()<deadline:
+                    continue
+                deadline=time.monotonic()+4
                 for g in self.guards.values():
                     try:
                         g.scan()
@@ -263,6 +446,14 @@ class FolderService:
     def close(self):
         self.stop_event.set()
         with self.mutex:
+            self.check_changes(True)
+            for key,monitor in self.monitors.items():
+                try:
+                    self._point(key).checkpoint(monitor.burst.index)
+                except Exception:
+                    pass
+                monitor.close()
+            self.monitors.clear()
             for g in self.guards.values():
                 g.close()
             self.guards.clear()
@@ -279,13 +470,18 @@ class FolderService:
                     why=self.waiting.get(key)
                     row=dict(path=rec['path'],files=0,folders=0,issues=[why] if why else [],
                              missed=int(bool(why)),since=0,checked=0)
+                monitor=self.monitors.get(key)
+                if monitor:
+                    row['checked']=monitor.checked
                 items.append(dict(id=key,**row,quick=rec.get('quick') is True,
+                                  smart=bool(rec.get('smart')),alert=rec.get('alert'),
+                                  observed=len(monitor.burst.index) if monitor else 0,
                                   waiting=key in self.waiting,paused=self.paused.get(key,0)))
             return items
 
     def summary(self):
         with self.mutex:
-            return dict(guarded=len(self.guards),paused=len(self.paused),waiting=len(self.waiting),
+            return dict(guarded=len(self.guards),watching=len(self.monitors),paused=len(self.paused),waiting=len(self.waiting),
                         files=sum(len(g.files) for g in self.guards.values()),
                         missed=sum(g.missed for g in self.guards.values()),warning=self.warning)
 
@@ -351,21 +547,35 @@ class FolderService:
     def _remove(self,key):
         require(key in self.rules,'Защита уже снята.',409)
         path=self.rules[key]['path']
+        smart=self.rules[key].get('smart')
         self.save_rules({k:r for k,r in self.rules.items() if k!=key})
         self.waiting.pop(key,None)
         self.paused.pop(key,None)
         guard=self.guards.pop(key,None)
         if guard:
             guard.close()
+        if smart:
+            if key in self.monitors:
+                self.monitors.pop(key).close()
+            try:
+                self._point(key).discard()
+            except OSError:
+                raise Problem('Правило снято. Не удалось удалить локальную копию.') from None
         return path
 
-    def local_action(self,key,action):
+    def local_action(self,key,action,*,authorized=False,destination=None):
         """Only the interactive Windows session may change a quick rule."""
         with self.mutex:
             require(not self.stop_event.is_set(),'Сервер завершает работу.')
             require(self.rules.get(key,{}).get('quick') is True,'Нужен владелец.',403)
+            if self.control and action not in ('lock','resume','retry'):
+                require(authorized is True,'Нужен владелец.',403)
             if action=='forget':
                 self._remove(key)
+            elif self.rules[key].get('smart'):
+                self._smart_action(key,action,destination)
+            elif action=='convert':
+                self._convert(key)
             elif action=='pause':
                 require(key in self.guards,'Не удалось открыть папку.')
                 self.paused[key]=time.monotonic()+300

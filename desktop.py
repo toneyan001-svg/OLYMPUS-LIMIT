@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 from vault import Problem
 from archive_ui import ArchiveUI
+from integration import Explorer,consume,restart_on_crash
+from smart import REASONS
 
 import win32api
 import win32con as wc
@@ -64,6 +66,13 @@ class Tray:
             self.tip=text
         except (pywintypes.error,gui.error):
             self.visible=False
+
+    def alert(self):
+        try:
+            gui.Shell_NotifyIcon(gui.NIM_MODIFY,(self.hwnd,1,gui.NIF_INFO,0,0,'',
+                self.t('Проверь папку. LIMIT пытается остановить запись.'),10000,'OLYMPUS LIMIT',2))
+        except (pywintypes.error,gui.error,TypeError):
+            pass
 
     def proc(self,hwnd,msg,wparam,lparam):
         if msg==self.recreate:
@@ -138,6 +147,10 @@ class Panel:
         self.modal=None
         self.event=win32event.CreateEvent(None,False,False,signal_name(app.vault.path))
         self.links=current_shortcuts() if default_profile else None
+        self.shell=Explorer(self.links.binary) if self.links else None
+        self.shell_on=False
+        self.restart=False
+        self.reported=set()
         self.onlogin=tk.BooleanVar(root,False)
         self.tray=Tray(icon,lambda action:root.after_idle(self.invoke,action),self.t)
         self.records=[]
@@ -201,7 +214,7 @@ class Panel:
         for name,i,color in [('primary',0,'#092c25'),('normal',2,WHITE),('flat',4,MUTED),
                              ('chosen',6,MINT),('red',8,'#ffb8bd'),('quiet',10,MUTED)]:
             for surface,background in [('base',BG),('bar',BAR),('card',CARD),('hero','#122d36')]:
-                if (surface=='bar' and name not in ('flat','chosen')) or (surface=='hero' and name not in ('primary','normal')):
+                if (surface=='bar' and name not in ('flat','chosen')) or (surface=='hero' and name not in ('primary','normal','chosen')):
                     continue
                 def backed(image):
                     tile=tk.PhotoImage(width=28,height=28)
@@ -251,7 +264,7 @@ class Panel:
             c.create_oval(a,b,a+2*r,b+2*r,fill=color,outline='')
 
     def button(self,key,x,y,w,text,fn,kind='normal',icon='',h=38):
-        surface='bar' if y<80 else 'hero' if 255<=y<=265 and x<320 else 'card' if (self.tab=='folders' and y>370) or (self.tab=='settings' and y<480) else ''
+        surface='bar' if y<80 else 'hero' if 255<=y<=265 and x<530 else 'card' if (self.tab=='folders' and y>370) or (self.tab=='settings' and y<480) else ''
         btn=ttk.Button(self.canvas,text=text,style=surface+kind+'.TButton',command=fn,cursor='hand2')
         if icon:
             btn.configure(image=self.pictures[icon,2 if kind=='primary' else 0 if kind=='chosen' else 1],
@@ -302,7 +315,7 @@ class Panel:
             if self.links:
                 self.text(865,630,t('Автозапуск включён' if self.onlogin.get() else 'Автозапуск выключен'),13,MUTED,anchor='ne')
             else:
-                self.text(865,630,'OLYMPUS LIMIT   /   0.5.0',13,MUTED,anchor='ne')
+                self.text(865,630,'OLYMPUS LIMIT   /   0.6.0',13,MUTED,anchor='ne')
         if focus in self.buttons:
             self.buttons[focus].focus_set()
 
@@ -313,38 +326,44 @@ class Panel:
         gaps=sum(g['missed'] for g in records)
         paused=sum(bool(g['paused']) for g in records)
         warning=self.app.folders.warning
+        alarms=sum(bool(g['alert']) for g in records)
+        watching=sum(g['observed'] for g in records)
+        live=any(g['smart'] and not g['alert'] and not g['waiting'] for g in records)
         self.canvas.create_image(32,104,image=self.art,anchor='nw')
-        self.picture(60,129,'alert' if warning or gaps else 'pause' if paused else 'lock',3 if warning or gaps else 0)
-        self.text(89,129,t('Папки Windows'),14,AMBER if warning or gaps else MINT,True)
+        self.picture(60,129,'alert' if warning or gaps or alarms else 'pause' if paused else 'lock',3 if warning or gaps or alarms else 0)
+        self.text(89,129,t('Папки Windows'),14,AMBER if warning or gaps or alarms else MINT,True)
         if self.pending:
             path=self.pending[0]
             self.title(60,158,path.name)
             self.text(61,202,self.fit(str(path),465,13,middle=True),13,MUTED)
-            self.text(61,226,t('После включения файлы можно будет только читать.'),13,MUTED,width=465)
-            self.button('protect',59,260,204,t('Защитить'),self.protect,'primary','lock',45)
-            self.button('cancel',276,260,135,t('Отмена'),self.cancel,h=45)
+            self.text(61,224,t('Выбери режим защиты'),14,MUTED,width=465)
+            self.button('protect',59,260,149,t('Только чтение'),self.protect,'primary',h=45)
+            self.button('smart',217,260,208,t('Умная защита'),self.smart,'chosen',h=45)
+            self.button('cancel',434,260,92,t('Отмена'),self.cancel,h=45)
         elif not records and not warning:
             self.title(60,159,t('Выбери папку для защиты'))
-            self.text(61,205,t('Защити файлы от изменения и удаления. Их по-прежнему можно будет открывать и читать.'),15,'#bdd5df',width=445)
+            self.text(61,205,t('Запрети запись или работай как обычно с проверкой массовых изменений.'),15,'#bdd5df',width=445)
             self.button('choose',59,261,231,t('Выбрать папку'),self.choose,'primary','folder',45)
         else:
-            title=('Проверь защиту папок' if warning or gaps else 'Защита на паузе' if paused==len(records)
+            title=('Проверь защиту папок' if warning or gaps else 'Проверь тревогу' if alarms else 'Умная защита включена' if live else 'Защита на паузе' if paused==len(records)
                    else 'Есть папки на паузе' if paused else 'Запись в файлы заблокирована' if files else 'В папках пока нет файлов')
             self.title(60,159,t(title))
             stat=f"{t('Файлы под защитой')}  {files}     ·     {t('Пропусков')}  {gaps}"
-            self.text(61,205,t(warning) if warning else stat,14,AMBER if warning or gaps else MUTED,width=462)
+            if live or alarms:
+                stat=f"{t('Наблюдение')}  {watching}    ·    {t('Только чтение')}  {files}    ·    {t('Пропусков')}  {gaps}"
+            self.text(61,205,t(warning) if warning else stat,14,AMBER if warning or gaps or alarms else MUTED,width=462)
             if not warning and len(records)<4:
                 self.button('choose',59,261,225,t('Добавить папку'),self.choose,'primary','add',45)
             elif not warning:
                 self.text(61,270,t('Одновременно можно держать до 4 папок.'),14,MUTED)
-        if not records:
+        if not records or self.pending:
             self.text(34,354,t('Как это работает'),18,WHITE,True)
             self.rect(32,394,840,197)
             for i,(ic,head,sub) in enumerate([
                 ('file','Только чтение','Запрет записи действует и для тебя. Оригиналы не шифруются.'),
-                ('pause','Пауза на 5 минут','Внеси правки и закрой редактор. LIMIT снова проверит папку.'),
-                ('device','Фоновая защита','Закрой окно. LIMIT продолжит работать у часов Windows.')]):
-                y=405+i*64
+                ('device','Умная защита','Можно редактировать. LIMIT сохранит одну зашифрованную копию до 64 МиБ.'),
+                ('alert','Когда сработает тревога','За 10 секунд меняются 5 файлов или исчезают либо обнуляются 3. Первые изменения возможны.')]):
+                y=402+i*60
                 self.picture(56,y+12,ic)
                 self.text(94,y,t(head),15,WHITE,True)
                 self.text(94,y+24,t(sub),14,MUTED,width=760)
@@ -361,10 +380,19 @@ class Panel:
         t=self.t
         key=g['id']
         self.rect(32,y,840,51,r=10)
-        self.picture(49,y+15,'alert' if g['missed'] else 'pause' if g['paused'] else 'folder',
-                     3 if g['missed'] or g['paused'] else 0)
+        self.picture(49,y+15,'alert' if g['missed'] or g['alert'] else 'pause' if g['paused'] else 'folder',
+                     3 if g['missed'] or g['paused'] or g['alert'] else 0)
         self.text(82,y+4,self.fit(Path(g['path']).name,267,15,True),15,WHITE,True)
         self.text(82,y+26,self.fit(g['path'],266,12,middle=True),12,MUTED)
+        if g['smart']:
+            label=('Папка без защиты' if g['waiting'] else 'Тревога' if g['alert'] else 'Наблюдение')
+            count=g['alert']['count'] if g['alert'] else g['observed']
+            self.text(364,y+15,self.fit(t(label)+('  '+str(count) if count or not g['alert'] else ''),174,14,True),14,AMBER if g['alert'] or g['missed'] else MINT,True)
+            caption='Возобновить' if g['waiting'] else 'Разобрать' if g['alert'] else 'Запретить запись'
+            action=(lambda:self.local(key,'retry')) if g['waiting'] else (lambda:self.review(g)) if g['alert'] else (lambda:self.local(key,'lock'))
+            self.button('action'+key,542,y+7,176,t(caption),action,'red' if g['alert'] else 'normal',h=37)
+            self.button('details'+key,724,y+7,136,t('Действия'),lambda:self.actions(g),h=37)
+            return
         if g['paused']:
             remaining=max(0,math.ceil(g['paused']-time.monotonic()))
             label=f"{t('Пауза')}  {remaining//60}:{remaining%60:02}"
@@ -381,44 +409,93 @@ class Panel:
                         lambda:self.local(key,act),'chosen' if act=='resume' else 'normal',h=37)
         else:
             self.button('manage'+key,542,y+7,176,t('Снять запрет'),lambda:self.archive.release(g),icon='lock',h=37)
+        if g['quick'] and not g['paused'] and not g['waiting']:
+            self.button('details'+key,724,y+7,136,t('Действия'),lambda:self.quick_menu(g),h=37)
+            return
         caption='Подробнее' if not g['quick'] or g['missed'] else 'Снять запрет'
         self.button('details'+key,724,y+7,136,t(caption),lambda:self.details(g),h=37)
 
     def preferences(self):
         t=self.t
-        self.title(33,109,t('Настройки'))
-        self.rect(32,165,840,124)
-        self.picture(56,189,'device')
-        self.text(90,186,t('Запускать при входе в Windows'),16,WHITE,True)
-        self.text(90,222,t('После входа LIMIT проверит выбранные папки в фоне.'),14,MUTED,width=540)
-        if self.links:
-            self.button('login',680,204,165,t('Выключить' if self.onlogin.get() else 'Включить'),
-                        self.configure_login,'chosen' if self.onlogin.get() else 'normal')
-        self.rect(32,310,840,172)
-        self.picture(56,333,'alert',3)
-        self.text(90,331,t('Границы защиты'),16,WHITE,True)
-        self.text(90,365,t('Защита действует, пока запущен LIMIT. После полного выхода запрет записи снимается. Занятые файлы и ссылки могут остаться без защиты.'),14,MUTED,width=730)
-        self.text(90,425,t('Для зашифрованных копий открой хранилище. Оригиналы остаются на диске в исходном виде.'),14,MUTED,width=730)
-        self.text(35,542,'OLYMPUS LIMIT    /    0.5.0',14,MUTED,True)
-        self.button('quit',637,534,235,t('Полностью выйти…'),self.quit,'red')
+        self.title(33,103,t('Настройки'))
+        options=[
+            ('login','device','Запускать при входе в Windows','После входа LIMIT проверит выбранные папки в фоне.',self.onlogin.get(),self.configure_login),
+            ('shell','folder','Меню Проводника','Правый клик по папке → OLYMPUS LIMIT. Режим выбираешь в программе.',self.shell_on,self.configure_shell),
+            ('control','lock','Пароль владельца','Запрашивать пароль для паузы, снятия защиты, экспорта копии и полного выхода.',self.app.folders.control,self.configure_control)]
+        for i,(key,icon,title,body,enabled,fn) in enumerate(options):
+            y=153+i*96
+            self.rect(32,y,840,88)
+            self.picture(56,y+15,icon)
+            self.text(90,y+11,t(title),16,WHITE,True)
+            self.text(90,y+38,t(body),13,MUTED,width=555)
+            if self.links or key=='control':
+                self.button(key,680,y+25,165,t('Выключить' if enabled else 'Включить'),fn,'chosen' if enabled else 'normal')
+        self.text(36,455,t('Границы защиты'),15,AMBER,True)
+        self.text(36,481,t('Защита действует, пока запущен LIMIT. После полного выхода запрет записи снимается. Занятые файлы и ссылки могут остаться без защиты.'),14,MUTED,width=815)
+        self.text(35,553,'OLYMPUS LIMIT    /    0.6.0',14,MUTED,True)
+        self.button('quit',637,545,235,t('Полностью выйти…'),self.quit,'red')
 
     def sync_login(self):
         if self.links:
             try:
                 self.onlogin.set(self.links.enabled())
+                self.shell_on=self.shell.enabled()
+                if self.onlogin.get()!=self.restart:
+                    if restart_on_crash(self.onlogin.get()):
+                        self.restart=self.onlogin.get()
             except Exception:
                 self.notify(self.t('Проверь ярлык в автозагрузке'))
 
-    def configure_login(self):
+    def authorize(self,callback,*,toggle=False):
+        protected=self.app.folders.control
+        if not protected and not toggle:
+            callback()
+            return
+        create=toggle and not protected and not self.app.vault.db.exists()
+        if create and self.app.vault.legacy.exists():
+            return self.error(Problem('Сначала владелец должен открыть зашифрованный архив.'))
+        fields=[('password','Пароль владельца',None)]
+        msg=self.t('Подтверди действие паролем владельца хранилища.')
+        if create:
+            msg=self.t('Будет создано хранилище. Запомни пароль, восстановить его нельзя.')+' '+self.t('Пароль должен содержать 12–128 символов.')
+            fields=[('password','Новый пароль',None),('confirm','Повтори пароль',None)]
+        data=self.prompt('Пароль владельца',msg,fields,'Продолжить')
+        if data is None:
+            return
+        if create and data['password']!=data.get('confirm'):
+            return self.error(Problem('Пароли не совпадают.'))
+        def approve():
+            self.app.owner_check(data['password'],create=create)
+            if toggle:
+                self.app.folders.set_control(not protected)
+        self.run(approve,lambda _:callback())
+
+    def configure_control(self):
+        self.authorize(lambda:self.notify(self.t('Список обновлён')),toggle=True)
+
+    def configure_shell(self):
         try:
-            if self.onlogin.get():
-                self.links.disable()
-            else:
-                self.links.enable()
+            self.shell.set(not self.shell_on)
         except Exception as exc:
             self.error(exc)
         self.sync_login()
         self.draw()
+
+    def configure_login(self):
+        def switch():
+            try:
+                if self.onlogin.get():
+                    self.links.disable()
+                else:
+                    self.links.enable()
+            except Exception as exc:
+                self.error(exc)
+            self.sync_login()
+            self.draw()
+        if self.onlogin.get():
+            self.authorize(switch)
+        else:
+            switch()
 
     def prompt(self,title,body='',fields=(),accept='Продолжить',danger=False):
         """A local modal. Password values are never stored in preferences or session state."""
@@ -560,10 +637,82 @@ class Panel:
                      lambda r:self.notify(self.t('Часть файлов осталась без защиты. Проверь список.' if r['missed']
                                                 else 'В папках пока нет файлов' if not r['files'] else 'Защита папок работает')))
 
-    def local(self,key,act):
-        self.run(lambda:self.app.folders.local_action(key,act),
-                 lambda _:self.notify(self.t('Правило снято' if act=='forget' else
-                                             'Через 5 минут LIMIT снова проверит папку.' if act=='pause' else 'Список обновлён')))
+    def from_explorer(self,path):
+        if self.busy or self.modal:
+            return
+        self.navigate('folders')
+        self.pending=None
+        self.run(lambda:self.app.folders.preview(path),self.preview)
+
+    def smart(self):
+        selection=self.pending
+        if selection and not self.busy:
+            self.pending=None
+            self.run(lambda:self.app.folders.smart_local(selection),
+                     lambda _:self.notify(self.t('Копия зашифрована. Наблюдение включено.')))
+
+    def quick_menu(self,g):
+        self.archive.menu('details'+g['id'],[('Умная защита',lambda:self.convert(g)),
+                                             ('Подробнее' if g['missed'] else 'Снять запрет',lambda:self.details(g))])
+
+    def convert(self,g):
+        t=self.t
+        body=g['path']+'\n\n'+t('Можно редактировать. LIMIT сохранит одну зашифрованную копию до 64 МиБ.')+'\n\n'+t('Запись разрешена. Первая серия изменений может пройти до блокировки.')
+        if self.prompt('Умная защита',body,accept='Разрешить запись',danger=True) is not None:
+            self.local(g['id'],'convert')
+
+    def actions(self,g):
+        key=g['id']
+        items=[('Подробнее',lambda:self.review(g)),('Сохранить ZIP',lambda:self.export_point(key))]
+        if not (g['waiting'] or g['alert']):
+            items.append(('Обновить копию',lambda:self.refresh_point(key)))
+        items.extend([('',None),('Снять защиту',lambda:self.forget_smart(g))])
+        self.archive.menu('details'+key,items)
+
+    def review(self,g):
+        t=self.t
+        a=g['alert']
+        lines=[g['path']]
+        if a:
+            lines.extend([t(REASONS.get(a['reason'],REASONS['checks'])),time.strftime('%Y-%m-%d   %H:%M:%S',time.localtime(a['ts']))])
+            if a['count']:
+                lines.append(t('Затронуто файлов')+'   '+str(a['count']))
+                lines.extend(a['examples'])
+            lines.append(t('Для восстановления выбери «Действия» → «Сохранить ZIP». Проверь файлы перед возобновлением. Изменения не отменяются.'))
+        else:
+            lines.append(t('Запись разрешена. Первая серия изменений может пройти до блокировки.'))
+        if g['missed']:
+            lines.append(t('Пропусков')+'   '+str(g['missed']))
+            lines.extend(g['issues'][:3])
+        can_resume=a and not g['waiting'] and a['reason']!='copy'
+        if self.prompt('Умная защита','\n'.join(lines),accept='Разрешить запись' if can_resume else 'Закрыть',danger=bool(can_resume)) is not None and can_resume:
+            self.local(g['id'],'rearm')
+
+    def export_point(self,key):
+        if self.prompt('Сохранить ZIP',self.t('ZIP не зашифрован. Выбери безопасное место и новое имя. Оригиналы не изменятся.'),accept='Сохранить ZIP') is None:
+            return
+        path=filedialog.asksaveasfilename(parent=self.root,defaultextension='.zip',initialfile='LIMIT-'+time.strftime('%Y%m%d-%H%M%S')+'.zip',filetypes=[('ZIP','*.zip')])
+        if path:
+            self.local(key,'export',path)
+
+    def refresh_point(self,key):
+        if self.prompt('Обновить копию',self.t('Текущие файлы заменят прежнюю копию. Сначала проверь содержимое папки.'),accept='Обновить копию',danger=True) is not None:
+            self.local(key,'update')
+
+    def forget_smart(self,g):
+        if self.prompt('Снять защиту',g['path']+'\n\n'+self.t('Локальная копия будет удалена. Если она нужна, нажми «Отмена» и выбери «Сохранить ZIP». Оригиналы останутся на месте.'),accept='Снять защиту',danger=True) is not None:
+            self.local(g['id'],'forget')
+
+    def local(self,key,act,destination=None):
+        def execute():
+            label={'convert':'Копия зашифрована. Наблюдение включено.','forget':'Правило снято','pause':'Через 5 минут LIMIT снова проверит папку.',
+                   'export':'ZIP сохранён','update':'Копия обновлена'}.get(act,'Список обновлён')
+            self.run(lambda:self.app.folders.local_action(key,act,authorized=True,destination=destination),
+                     lambda _:self.notify(self.t(label)))
+        if act in ('resume','retry','lock'):
+            execute()
+        else:
+            self.authorize(execute)
 
     def run(self,operation,success):
         if self.busy or self.closed:
@@ -599,7 +748,7 @@ class Panel:
             if isinstance(value,Problem) and value.status==401:
                 self.archive.clear()
             self.error(value)
-        if not self.busy:
+        if not self.busy and not self.closed:
             self.state=None
             self.redraw()
 
@@ -674,13 +823,17 @@ class Panel:
         finally:
             self.app.folders.mutex.release()
         warning=self.app.folders.warning
-        issue=warning or any(r['missed'] for r in self.records)
+        alarms={(g['id'],g['alert']['ts']) for g in self.records if g['alert']}
+        if alarms-self.reported:
+            self.tray.alert()
+        self.reported=alarms
+        issue=warning or alarms or any(r['missed'] for r in self.records)
         paused=any(r['paused'] for r in self.records)
-        count=sum(r['files'] for r in self.records)
+        count=sum(r['files']+r['observed'] for r in self.records)
         text=('Нужна проверка защиты' if issue else 'Есть папки на паузе' if paused else
               'Папки ещё не выбраны' if not self.records else 'В папках пока нет файлов' if not count else 'Защита папок работает')
         self.tray.update('OLYMPUS LIMIT · '+t(text)+' · '+t('Файлы')+' '+str(count))
-        version=(t.code,self.tab,self.notice,warning,[(r['id'],r['files'],r['missed'],r['waiting'],
+        version=(t.code,self.tab,self.notice,warning,[(r['id'],r['files'],r['observed'],r['alert'],r['missed'],r['waiting'],
                  max(0,math.ceil(r['paused']-time.monotonic()))) for r in self.records])
         if self.tab!='folders' and self.state and self.state[:3]==version[:3]:
             return
@@ -704,6 +857,9 @@ class Panel:
                 self.redraw()
         if win32event.WaitForSingleObject(self.event,0)==win32event.WAIT_OBJECT_0:
             self.show()
+            selected=consume(self.app.vault.path)
+            if selected:
+                self.from_explorer(selected)
         self.root.after(500,self.update)
 
     def quit(self):
@@ -712,7 +868,7 @@ class Panel:
             return
         if self.prompt('Остановить LIMIT?',self.t('Блокировки файлов будут сняты до следующего запуска. Список папок сохранится. Полностью выйти?'),
                        accept='Полностью выйти…',danger=True) is not None:
-            self.shutdown()
+            self.authorize(self.shutdown)
 
     def shutdown(self):
         if self.closed:
@@ -721,6 +877,8 @@ class Panel:
         self.root.withdraw()
         if hasattr(self.app.folders.pick,'stopped'):
             self.app.folders.pick.stopped.set()
+        if self.restart:
+            restart_on_crash(False)
         self.tray.close()
         self.event.Close()
         self.app.close()
