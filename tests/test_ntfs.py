@@ -10,6 +10,18 @@ from folders import opened
 from limit import Service, Vault, Problem
 
 
+def personal_fixture(*paths):
+    """Give only the freshly created test objects the owner of a normal user document.
+    Elevated Windows runners may default to the Administrators group as owner.
+    """
+    sid=ntfs.user()
+    for path in paths:
+        if path.is_symlink() or path.is_junction():
+            raise AssertionError('Unexpected link in test fixture')
+        if ws.GetNamedSecurityInfo(str(path),ws.SE_FILE_OBJECT,ws.OWNER_SECURITY_INFORMATION).GetSecurityDescriptorOwner()!=sid:
+            ws.SetNamedSecurityInfo(str(path),ws.SE_FILE_OBJECT,ws.OWNER_SECURITY_INFORMATION,sid,None,None,None)
+
+
 class NtfsRule(unittest.TestCase):
     def setUp(self):
         tmp=TemporaryDirectory(dir=Path.cwd().parent)
@@ -22,6 +34,7 @@ class NtfsRule(unittest.TestCase):
         self.doc=self.child/'Second.txt'
         for path in [self.top,self.doc]:
             path.write_bytes(b'demo')
+        personal_fixture(self.root,self.child,self.top,self.doc)
         self.initial=self.permissions()
         self.addCleanup(self.cleanup_acl)
         self.restart()

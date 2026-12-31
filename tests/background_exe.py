@@ -9,6 +9,7 @@ import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from folders import FolderService
 from vault import Vault
+from test_ntfs import personal_fixture
 def stop_fixture(proc):
     # End only the isolated child created by this test, including the one-file loader.
     if proc.poll() is None:
@@ -56,6 +57,7 @@ def main():
         deep.mkdir()
         protected=deep/'protected.txt'
         protected.write_bytes(b'original')
+        personal_fixture(permanent,deep,protected)
         for repetition in (1,2,3):
             if repetition==3:
                 fresh=Vault(base/'fresh')

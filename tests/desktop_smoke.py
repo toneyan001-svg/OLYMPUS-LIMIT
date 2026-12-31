@@ -11,6 +11,7 @@ import win32event
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from limit import Picker,Service,Vault,STATIC
 from desktop import Panel,request_show
+from test_ntfs import personal_fixture
 
 
 def main():
@@ -20,6 +21,7 @@ def main():
         folder.mkdir()
         item=folder/'example.txt'
         item.write_bytes(b'example')
+        personal_fixture(folder,item)
         root=tk.Tk()
         root.withdraw()
         errors=[]
