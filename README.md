@@ -1,4 +1,6 @@
-<p align="center"><img src="static/mark.svg" width="76" alt="OLYMPUS"></p>
+<img src="static/mark.svg" width="60" height="60" alt="">
+
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[License status](#license-status)
 
 # OLYMPUS LIMIT
 
@@ -49,6 +51,10 @@ Choose **Remove protection** to edit again, or **Details → LIMIT only** to kee
 Enable owner approval and the optional File Explorer menu under **Settings**. The owner password controls in-app actions. It cannot prevent forced termination or protect copies from the same Windows account. Disable both Explorer integration and sign-in startup before moving or removing the executable. Avoid opening 0.9 profiles in earlier releases.
 
 ![NTFS protection with a test folder](docs/folders.png)
+
+## License status
+
+The original LIMIT code has no open-source license. GitHub’s terms govern viewing and forking on GitHub. Please obtain permission before redistributing the original code or incorporating it into another product. Third-party components retain their own licenses. See the [third-party notices](notices/).
 
 ## Արագ մեկնարկ
 
