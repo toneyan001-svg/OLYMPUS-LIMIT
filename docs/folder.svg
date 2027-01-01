@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 208" fill="none">
+  <defs>
+    <linearGradient id="shell" x2=".6" y2="1">
+      <stop stop-color="#4cb298"/><stop offset="1" stop-color="#0a4d51"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".16" x2=".88" y2="1">
+      <stop stop-color="#73f5cc"/><stop offset=".42" stop-color="#39c6ae"/><stop offset="1" stop-color="#127077"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="#d7fff1"/><stop offset="1" stop-color="#41968f"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".25" y2="1">
+      <stop stop-color="#efffff"/><stop offset="1" stop-color="#81aece"/>
+    </linearGradient>
+    <pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#78e5c3" opacity=".3"/>
+    </pattern>
+    <radialGradient id="glow">
+      <stop stop-color="#3deecc" stop-opacity=".32"/><stop offset="1" stop-color="#3deecc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#grid)" d="M0 18h316v177H0z"/>
+  <ellipse cx="141" cy="175" rx="131" ry="33" fill="url(#glow)"/>
+  <g transform="rotate(-8 148 112)">
+    <path d="M35 45Q35 32 49 32h52q7 0 12 5l14 15h103q12 0 12 12v103q0 13-13 13H49q-14 0-14-14Z" fill="url(#shell)" stroke="#84e3cd"/>
+    <rect x="102" y="21" rx="9" width="131" height="105" fill="#6289a0" stroke="#94b6cc" transform="rotate(8 160 80)"/>
+    <rect x="87" y="33" width="157" height="104" rx="9" fill="#aacbd9" stroke="#d6f2fa" transform="rotate(4 160 80)"/>
+    <rect x="64" y="45" width="180" height="108" rx="9" fill="url(#paper)" stroke="#efffff"/>
+    <path d="M81 62h47m-47 9h104" stroke="#537d94" stroke-width="4" stroke-linecap="round"/>
+    <path d="M35 169 53 91q2-9 12-9h182q12 0 9 12l-17 77q-2 10-14 10H47q-13 0-12-12Z" fill="url(#front)" stroke="url(#rim)" stroke-width="1.5"/>
+    <path d="m46 169 15-66q2-9 12-9h172" stroke="#efffff" stroke-opacity=".34"/>
+    <path d="M63 163h28" stroke="#b2ffea" stroke-linecap="round" stroke-width="4"/>
+    <path d="M103 163h4" stroke="#b2ffea" stroke-linecap="round" stroke-width="4"/>
+  </g>
+  <g transform="translate(198 104) rotate(9 43 44)">
+    <path d="M43 2 84 17v24q0 33-41 55Q2 74 2 41V17Z" fill="#092f36" stroke="url(#rim)" stroke-width="2"/>
+    <path d="M43 11 76 23v18q0 27-33 46Q10 68 10 41V23Z" fill="url(#shell)" stroke="#82eacc"/>
+    <path d="m27 46 11 11 22-25" stroke="#d8fff1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

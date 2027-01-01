@@ -40,3 +40,42 @@ jobs:
         run: python tests/folder_drill.py
       - name: Check logon mode with an isolated fixture
         run: python tests/background_exe.py
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the local exercise in three languages and four viewport sizes
+        run: |
+          npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+          export CHROMIUM="$(command -v google-chrome)"
+          node tests/demo.mjs
+          mkdir -p build/public
+          cp docs/{index.html,demo.css,demo.js,folder.svg,mark.svg,tour.mp4} LICENSE build/public/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'toneyan001-svg/OLYMPUS-LIMIT'
+        with:
+          path: build/public
+
+  demo:
+    needs: browser
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'toneyan001-svg/OLYMPUS-LIMIT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the tested sample exercise
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

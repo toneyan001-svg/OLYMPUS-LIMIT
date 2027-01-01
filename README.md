@@ -1,16 +1,28 @@
 <img src="static/mark.svg" width="60" height="60" alt="">
 
-[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[MPL 2.0](LICENSE)
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)
 
 # OLYMPUS LIMIT
 
+[![Latest version](https://img.shields.io/github/v/release/toneyan001-svg/OLYMPUS-LIMIT?include_prereleases&sort=date&label=release&color=a62d44)](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases) [![MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-43556b)](LICENSE) [![Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
+
 **Windows folder protection in a native desktop window.** Choose **NTFS** to keep your folder read-only after LIMIT exits, **Read-only files** for temporary protection or **Smart protection** to keep editing. Windows monitors changes locally. No browser or cloud account is required.
 
-[Windows x64 release](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md) · [Windows checks](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/actions/workflows/windows.yml)
+[**Open the browser demo**](https://toneyan001-svg.github.io/OLYMPUS-LIMIT/?lang=en) · [Демо на русском](https://toneyan001-svg.github.io/OLYMPUS-LIMIT/?lang=ru) · [Դիտել հայերեն](https://toneyan001-svg.github.io/OLYMPUS-LIMIT/?lang=hy) · [Watch the 41s tour](https://toneyan001-svg.github.io/OLYMPUS-LIMIT/tour.mp4)
+
+[Windows x64 release](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest) · [Test results](TESTS.md) · [Security model](SECURITY.md)
 
 **0.9.0 · Pilot · Русский · English · Հայերեն**
 
 ![OLYMPUS LIMIT for Windows](docs/overview.png)
+
+## Try recovery in one minute
+
+1. Open the demo and enable **Smart protection** for Projects. Save the approved Friday launch brief.
+2. Simulate overwriting the working file. Compare the 09:00 draft and the approved version from 10:15.
+3. Restore a separate copy. Select 10:21 to check the original. The copy still says Friday, and the original remains empty.
+
+The demo simulates the workflow in memory. It never reads files, changes Windows settings or encrypts your data. The Windows app performs the actual backup and restore operations.
 
 ## Protection center
 
@@ -56,7 +68,9 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 The original OLYMPUS LIMIT source code is licensed under the [Mozilla Public License, Version 2.0](LICENSE). This includes the localization catalog in `static/strings.json` and the build metadata in `version.txt`.
 
-When distributing an executable, tell recipients where to obtain the corresponding MPL-covered source, including your changes to covered files. For a GitHub release, link to the source at the exact release tag or commit.
+Builds from this revision embed the MPL and third-party notices in the executable. After the packaged self-test, `build.ps1` verifies their contents and creates `dist/OLYMPUS-LIMIT-Windows-x64.zip` with the executable, LICENSE, SOURCE.txt and notices. Existing release downloads remain unchanged.
+
+In an official clean main-branch Actions build, SOURCE.txt links to the matching commit. For a local build, replace its placeholder with the location of the exact covered source before distribution. When distributing an executable, tell recipients where to obtain the corresponding MPL-covered source, including your changes to covered files. For a GitHub release, link to the source at the exact release tag or commit.
 
 Third-party components retain their own licenses. See the [third-party notices](notices/). The MPL grants no general right to use the Olympus trademarks or logos.
 
@@ -244,3 +258,7 @@ python -m venv .venv
 Для проверки собранного фонового режима запусти `python tests/background_exe.py`. Для теста окна в активном сеансе Windows используй `python tests/desktop_smoke.py`. Параметр `--background` запускает панель в области уведомлений с восстановлением блокировок. Режим `--headless` предназначен для изолированной проверки веб-интерфейса и не подключает постоянные правила папок. Для восстановления через независимую реализацию SQLCipher используется стандартный формат SQLCipher 4. В set_key передаётся UTF-8 строка из префикса `OLYMPUS-LIMIT-2:` и пароля владельца. Пароль не передаётся через аргументы командной строки. Справка по реализации доступна в документации [SQLCipher](https://www.zetetic.net/sqlcipher/design/) и [Windows CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
 
 Содержимое notices относится к сторонним компонентам. Знак OLYMPUS взят из проекта владельца BLINDSPOT.
+
+## Project resources
+
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)

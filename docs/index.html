@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Try LIMIT folder protection and restore a sample file in your browser. No installation or file access."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>LIMIT · Interactive demo | Olympus</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="demo.css" />
+    <script defer src="demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <a
+          class="logo"
+          href="https://github.com/toneyan001-svg/OLYMPUS-LIMIT"
+          aria-label="Olympus LIMIT · GitHub"
+        >
+          <img src="mark.svg" alt="" width="48" height="48" />
+          <span>LIMIT<small>OLYMPUS</small></span>
+        </a>
+        <div class="tools">
+          <select id="lang" aria-label="Language">
+            <option lang="en" value="en">English</option>
+            <option lang="hy" value="hy">Հայերեն</option>
+            <option lang="ru" value="ru">Русский</option>
+          </select>
+          <button id="reset" type="button">
+            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 1.8 6M3 4v7h7" /></svg>
+            <span data-t="reset">Restart</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="guide">
+        <div class="label"><i></i><span data-t="demo">Interactive demo</span></div>
+        <img id="folder" src="folder.svg" alt="" width="340" height="208" />
+        <div aria-live="polite" aria-atomic="true">
+          <h1 id="title">Recover a file.</h1>
+          <p id="explain">Try the folder protection demo with sample data.</p>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="folderName">
+        <div class="row location">
+          <svg viewBox="0 0 24 24"><path d="M3 5q0-1 1-1h6l2 3h8q1 0 1 1v11H3zM4 10h16" /></svg>
+          <h2 id="folderName">Projects</h2>
+          <span id="status"></span>
+        </div>
+        <div class="inside">
+          <div class="row file">
+            <svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4" /></svg>
+            <strong>Brief.txt</strong>
+            <span id="time"></span>
+          </div>
+          <div id="paper" aria-live="polite" aria-atomic="true">
+            <div class="row"><span id="state"></span><span id="path"></span></div>
+            <h3 id="subject"></h3>
+            <p id="content"></p>
+          </div>
+          <h3 class="history" data-t="history">Version history</h3>
+          <div id="empty" data-t="empty"></div>
+          <div id="versions" role="group">
+            <button data-version="0" type="button"><b>09:00</b><span></span></button>
+            <button data-version="1" type="button"><b>10:15</b><span></span></button>
+            <button data-version="2" type="button"><b>10:21</b><span></span></button>
+          </div>
+          <div id="hint"></div>
+          <button type="button" id="next" aria-describedby="hint">
+            <span></span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+        </div>
+      </section>
+      <div class="progress" aria-hidden="true">
+        <span id="count"></span>
+        <div><i></i><i></i><i></i><i></i></div>
+      </div>
+      <p class="safe" data-t="safe"></p>
+      <noscript>Enable JavaScript to try the demo. <a href="tour.mp4">Watch the video</a></noscript>
+    </main>
+    <footer class="wrap">
+      <span>OLYMPUS <em>/</em> LIMIT</span>
+      <div>
+        <a href="tour.mp4" data-t="watch">Watch the video</a>
+        <a href="https://github.com/toneyan001-svg/OLYMPUS-LIMIT">GitHub</a>
+        <a href="https://github.com/toneyan001-svg/OLYMPUS-LIMIT/releases/latest" data-t="windows"
+          >Get LIMIT for Windows</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>

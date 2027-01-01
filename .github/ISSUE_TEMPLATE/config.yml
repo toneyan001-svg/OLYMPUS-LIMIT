@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security or privacy issue privately
+    url: https://github.com/toneyan001-svg/OLYMPUS-LIMIT/security/advisories/new
+    about: Keep sensitive reports out of the public issue tracker.
+  - name: Read the LIMIT guide
+    url: https://github.com/toneyan001-svg/OLYMPUS-LIMIT#readme
+    about: Check installation, limitations and usage before opening a new issue.

@@ -19,3 +19,4 @@ backups/
 *.pem
 *.key
 credentials*
+tests/node_modules/

@@ -1,0 +1,52 @@
+name: Suggest a feature
+description: Explain an improvement and how to tell whether it works.
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Use invented examples only. Keep files, paths, passwords, backups, tokens and personal information out of your report.
+        For security concerns, [report privately](https://github.com/toneyan001-svg/OLYMPUS-LIMIT/security/advisories/new).
+        English, Հայերեն and Русский are welcome.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Browser demo
+        - Windows desktop
+        - Folder protection
+        - Backups and restore
+        - Installation or updates
+        - Documentation or translation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: What would you like to do?
+      description: Describe the current workflow and where it gets difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should change?
+      description: Give one concrete example of a successful outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Privacy and constraints
+      description: What must stay local, require consent or remain unchanged?
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What have you tried so far?
+    validations:
+      required: false
