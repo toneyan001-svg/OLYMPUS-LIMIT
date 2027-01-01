@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Accelerated retention exercise. Synthetic data, no installed profile or real time claims."""
 from pathlib import Path
 from tempfile import TemporaryDirectory

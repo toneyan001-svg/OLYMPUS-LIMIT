@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Windows control panel, visible notification area icon and user-controlled startup."""
 import hashlib
 import os

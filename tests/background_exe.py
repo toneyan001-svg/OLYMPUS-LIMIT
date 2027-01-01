@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Exercise the frozen executable in a private test profile, without registering logon."""
 from pathlib import Path
 import secrets

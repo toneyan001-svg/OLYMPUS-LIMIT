@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Exercise the storage layer on disk, including restart and independent backup."""
 import sys
 from pathlib import Path

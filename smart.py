@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Local encrypted recovery points and change detection for explicitly chosen folders."""
 from collections import deque
 import hashlib

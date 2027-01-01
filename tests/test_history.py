@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Version rotation, recovery, privacy, scheduler and smart alert regressions."""
 from pathlib import Path
 import sqlite3

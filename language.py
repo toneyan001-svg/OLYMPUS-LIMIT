@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Local interface preference shared by the tray and the loopback UI."""
 import json
 import os

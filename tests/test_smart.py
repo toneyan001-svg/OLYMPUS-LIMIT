@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Defensive folder monitoring and recovery. Disposable files, registry and vault only."""
 import secrets
 import tempfile

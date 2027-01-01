@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """File operations never leave the disposable test directory."""
 from pathlib import Path
 from tempfile import TemporaryDirectory

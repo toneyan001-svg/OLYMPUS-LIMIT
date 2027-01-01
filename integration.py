@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """User-visible Explorer verb, preview handoff and Windows crash restart registration."""
 import ctypes
 import json

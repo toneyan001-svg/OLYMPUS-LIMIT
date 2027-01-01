@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Desktop-only safety options and event history. Nothing is sent over the network."""
 from pathlib import Path
 import hashlib

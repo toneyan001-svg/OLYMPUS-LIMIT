@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Windows I/O regression using only inert temporary fixtures."""
 from pathlib import Path
 from tempfile import TemporaryDirectory

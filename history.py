@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Account-bound snapshot history. Plaintext never enters SQLite."""
 from contextlib import contextmanager
 import hashlib

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Offline release verification. Never executes the selected file."""
 import hashlib
 from pathlib import Path

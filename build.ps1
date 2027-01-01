@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 param(
     [string]$Python="python",
     [string]$SigningThumbprint="",

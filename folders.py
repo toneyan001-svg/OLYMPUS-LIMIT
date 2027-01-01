@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Read-only Windows handles and explicit, bounded snapshots for user-selected folders."""
 from contextlib import contextmanager
 import ctypes as ct

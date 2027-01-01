@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Isolated logon/resume tests. No system startup folder changes."""
 from pathlib import Path
 import secrets

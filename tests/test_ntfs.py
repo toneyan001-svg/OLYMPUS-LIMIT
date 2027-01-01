@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """NTFS behaviour tests on bounded, temporary non-system directories only."""
 from pathlib import Path
 from tempfile import TemporaryDirectory

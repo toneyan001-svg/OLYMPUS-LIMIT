@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Opt-in NTFS read-only mode for a user's own ordinary document folders.
 
 One inheritable deny at the root, scoped to the current account. Never change

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """OLYMPUS LIMIT. Storage authority. No file paths supplied by HTTP clients."""
 import base64
 import hashlib

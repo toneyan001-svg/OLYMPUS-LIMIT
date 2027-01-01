@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """OLYMPUS LIMIT 0.9.0 (local Windows pilot)."""
 import argparse
 import json

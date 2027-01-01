@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 import base64

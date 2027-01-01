@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Windows self-contained executable smoke test, isolated data directory and loopback port."""
 import os
 from pathlib import Path

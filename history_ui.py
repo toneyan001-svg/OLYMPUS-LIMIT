@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Version selection and explicit recovery to a new folder in the desktop app."""
 from pathlib import Path
 import time

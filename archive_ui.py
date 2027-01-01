@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Optional encrypted workspace. Service calls stay inside the desktop process."""
 import base64
 import time

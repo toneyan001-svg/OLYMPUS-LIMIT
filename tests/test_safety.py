@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Isolated 0.9 desktop safety, recovery and release verification contracts."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

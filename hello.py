@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Windows Hello for desktop windows via UserConsentVerifierInterop.h."""
 import ctypes as ct
 from uuid import UUID

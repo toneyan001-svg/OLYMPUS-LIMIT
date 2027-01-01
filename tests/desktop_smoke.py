@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Real Tk controls with a disposable profile. No browser, shortcuts or user documents."""
 from pathlib import Path
 from tempfile import TemporaryDirectory

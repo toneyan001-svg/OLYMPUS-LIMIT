@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Local browser checks. Only creates an isolated temporary store."""
 import os
 import sys

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Visible, reversible shell shortcuts only for this Windows account."""
 from pathlib import Path
 import os

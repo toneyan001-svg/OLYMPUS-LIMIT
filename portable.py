@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Password-portable snapshots. The scheduled worker stores only a DPAPI-wrapped derived key."""
 from contextlib import contextmanager
 from pathlib import Path

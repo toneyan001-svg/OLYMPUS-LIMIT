@@ -1,6 +1,6 @@
 <img src="static/mark.svg" width="60" height="60" alt="">
 
-[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[License status](#license-status)
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[MPL 2.0](LICENSE)
 
 # OLYMPUS LIMIT
 
@@ -54,7 +54,11 @@ Enable owner approval and the optional File Explorer menu under **Settings**. Th
 
 ## License status
 
-The original LIMIT code has no open-source license. GitHub’s terms govern viewing and forking on GitHub. Please obtain permission before redistributing the original code or incorporating it into another product. Third-party components retain their own licenses. See the [third-party notices](notices/).
+The original OLYMPUS LIMIT source code is licensed under the [Mozilla Public License, Version 2.0](LICENSE). This includes the localization catalog in `static/strings.json` and the build metadata in `version.txt`.
+
+When distributing an executable, tell recipients where to obtain the corresponding MPL-covered source, including your changes to covered files. For a GitHub release, link to the source at the exact release tag or commit.
+
+Third-party components retain their own licenses. See the [third-party notices](notices/). The MPL grants no general right to use the Olympus trademarks or logos.
 
 ## Արագ մեկնարկ
 

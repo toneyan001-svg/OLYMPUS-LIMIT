@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Current-user folder preferences. No passwords, database keys or file contents."""
 from pathlib import Path
 import hashlib

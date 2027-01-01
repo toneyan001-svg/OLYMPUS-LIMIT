@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Benign checks on isolated documents created only by these tests."""
 import io
 from pathlib import Path

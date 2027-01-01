@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Offline UI contracts. All language writes target disposable profiles."""
 import ast
 from pathlib import Path

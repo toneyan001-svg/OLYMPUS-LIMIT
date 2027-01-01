@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 const $=s=>document.querySelector(s), app=$('#app'), box=$('#dialog'), toast=$('#toast');
 const icons={

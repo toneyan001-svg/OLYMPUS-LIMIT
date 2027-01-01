@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Native protection center. All file and account operations require a user gesture."""
 from pathlib import Path
 import time
