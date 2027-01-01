@@ -19,6 +19,7 @@ DISK='Внешние копии'
 EDIT='Редактор'
 JOURNAL='Журнал тревог'
 VERIFY='Проверить EXE'
+UPDATES='Обновления'
 HELLO='Windows Hello'
 
 
@@ -47,6 +48,7 @@ class Center:
         opt=s.option(k)
         g=folders.get(k,{})
         p.title(34,100,t(CENTER))
+        p.button('updates',385,98,221,t(UPDATES),self.updates)
         p.button('events',625,98,245,t(JOURNAL)+'   ·   '+str(len(s.state['events'])),lambda:p.authorize(self.events))
         p.rect(32,155,840,134)
         p.picture(54,177,'folder')
@@ -123,11 +125,17 @@ class Center:
         items=[]
         if k:
             if cfg:
+                items.append(('Указать прежнюю папку диска',lambda:self.reconnect(k)))
                 items.append(('Отключить диск',lambda:self.disconnect(k,cfg)))
             else:
                 items.append(('Подключить диск',lambda:self.connect(k,g)))
         items.append(('Восстановить из .limit',lambda:self.p.authorize(self.restore)))
         self.p.archive.menu('external',items)
+
+    def reconnect(self,k):
+        folder=filedialog.askdirectory(parent=self.p.root,title=self.t('Указать прежнюю папку диска'),mustexist=True)
+        if folder:
+            self.perform(lambda:self.s.reconnect(k,folder))
 
     def disconnect(self,k,cfg):
         if self.p.prompt(DISK,cfg['path']+'\n\n'+self.t('Сохранённые копии останутся на диске.'),accept='Выключить') is not None:
@@ -234,6 +242,21 @@ class Center:
             self.s.save(hello=not on)
             p.notify(t('Список обновлён'))
         p.password(save if on else lambda:self.challenge(save))
+
+    def updates(self):
+        from limit import VERSION
+        p,t=self.p,self.t
+        info=t('LIMIT проверит последнюю стабильную версию на GitHub. GitHub увидит твой IP-адрес. Файлы и настройки не отправляются. Установка вручную.')
+        if p.prompt(UPDATES,'OLYMPUS LIMIT '+VERSION+'\n\n'+info,accept='Проверить на GitHub') is None:
+            return
+        def show(version):
+            if not version:
+                return p.prompt(UPDATES,t('Более новой версии нет.')+'  ·  '+VERSION,accept='Закрыть')
+            text=t('Доступна новая версия')+'  ·  '+version+'\n\n'+t('Сохрани EXE и файл .exe.sig рядом. Перед запуском выбери «Проверить EXE».')
+            if p.prompt(UPDATES,text+'\n\n'+releases.RELEASE_PAGE,accept='Открыть GitHub') is not None:
+                import webbrowser
+                webbrowser.open(releases.RELEASE_PAGE)
+        p.run(releases.latest_version,show)
 
     def verify(self):
         p,t=self.p,self.t

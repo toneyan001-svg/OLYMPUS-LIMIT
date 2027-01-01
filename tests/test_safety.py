@@ -121,6 +121,55 @@ class CenterTests(unittest.TestCase):
         self.assertFalse(list(self.drive.iterdir()))
 
     @patch('portable.distinct',return_value=True)
+    def test_external_interruption_recovery_and_moved_folder(self,_):
+        k=self.smart()
+        pw=secrets.token_urlsafe(20)
+        self.s.connect(k,self.drive,pw)
+        original=next(self.drive.glob('*.limit'))
+        expected=original.read_bytes()
+        cfg=self.s.option(k)['disk']
+        self.file.write_bytes(b'second copy after drive reconnect')
+        self.f.backup(k)
+        with patch('portable.os.fsync',side_effect=OSError('disconnected')):
+            self.s.tick(True)
+        self.assertIn(k,self.s.disk)
+        self.assertEqual(list(self.drive.iterdir()),[original])
+        self.assertEqual(original.read_bytes(),expected)
+        self.assertEqual(self.s.option(k)['disk'],cfg)
+        # Write succeeds, but receipt persistence is interrupted before commit.
+        with patch.object(self.s,'update',side_effect=OSError('receipt interrupted')):
+            self.s.tick(True)
+        newer=next(p for p in self.drive.glob('*.limit') if p!=original)
+        finished=newer.read_bytes()
+        self.assertEqual(self.s.option(k)['disk'],cfg)
+        self.assertIn(k,self.s.disk)
+        newer.write_bytes(finished[:-1])
+        self.s.tick(True)
+        self.assertIn(k,self.s.disk)
+        self.assertEqual(newer.read_bytes(),finished[:-1])
+        newer.write_bytes(finished)
+        moved=self.base/'moved'
+        self.drive.rename(moved)
+        self.drive.mkdir()
+        with self.assertRaises(Problem):
+            self.s.reconnect(k,self.drive)
+        self.assertEqual(self.s.option(k)['disk'],cfg)
+        self.assertFalse(list(self.drive.iterdir()))
+        self.s.reconnect(k,moved)
+        self.assertNotIn(k,self.s.disk)
+        self.assertEqual(self.s.option(k)['disk']['path'],str(moved))
+        self.assertEqual(len(list(moved.iterdir())),2)
+        self.assertEqual((moved/newer.name).read_bytes(),finished)
+        self.assertEqual((moved/original.name).read_bytes(),expected)
+        result=portable.restore(self.f,moved/newer.name,pw,self.other)
+        self.assertEqual((result/self.file.name).read_bytes(),self.file.read_bytes())
+        self.app.close()
+        self.open()
+        self.s.tick(True)
+        self.assertEqual(len(list(moved.iterdir())),2)
+        self.assertNotIn(k,self.s.disk)
+
+    @patch('portable.distinct',return_value=True)
     def test_encrypted_sync_restore_on_clean_profile_and_reconnect(self,_):
         k=self.smart()
         pw=secrets.token_urlsafe(20)

@@ -87,16 +87,36 @@ def write(f,key,cfg,row):
             require(cfg['checksum']==checksum(path),DRIVE)
             return cfg
         raw=f.history.read(key,row['uid'])
+        # A power loss after rename but before saving the local receipt leaves
+        # a complete version behind. Only recover that exact encrypted snapshot.
+        if path.exists():
+            require('last' in cfg,DRIVE)
+            saved=read_pinned(path,BOUND)
+            require(len(saved)>52 and saved[:24]==MAGIC+bytes.fromhex(cfg['salt']),DRIVE)
+            try:
+                restored=AESGCM(bytes.fromhex(cfg['secret'])).decrypt(saved[24:36],saved[36:],saved[:36])
+            except Exception:
+                raise Problem(DRIVE) from None
+            require(restored==raw,DRIVE)
+            return dict(cfg,last=row['uid'],checksum=hashlib.sha256(saved).hexdigest(),saved=int(time.time()))
         data=encrypt(raw,cfg)
         require(shutil.disk_usage(parent).free>=len(data)+16*MIB,DRIVE)
         require(not path.exists(),'Имя внешней копии занято. Выбери другую папку.')
         tmp=parent/('.limit-'+secrets.token_hex(16)+'.tmp')
-        with tmp.open('xb') as out:
-            out.write(data)
-            out.flush()
-            os.fsync(out.fileno())
-        require(read_pinned(tmp,BOUND)==data,DRIVE)
-        tmp.rename(path)  # Windows fails if the target already exists.
+        out=tmp.open('xb')
+        try:
+            with out:
+                out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+            require(read_pinned(tmp,BOUND)==data,DRIVE)
+            tmp.rename(path)  # Windows fails if the target already exists.
+        except BaseException:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass  # A disconnected drive can leave an encrypted temporary file.
+            raise
         return dict(cfg,last=row['uid'],checksum=hashlib.sha256(data).hexdigest(),saved=int(time.time()))
 
 

@@ -1,5 +1,11 @@
 # LIMIT roadmap
 
+## Preparing for 1.0
+
+This development build uses 0.9.0 as the comparison baseline. See the [release checklist](docs/RELEASE-1.0.md) before distribution. **Protection center → Updates → Check on GitHub** checks stable release metadata on request. GitHub receives the network address. No files, configuration, installed version or login details are sent. LIMIT requires both the versioned EXE and its detached signature to be present before offering the release page. Use **Verify EXE** separately after downloading.
+
+After a change of drive letter, choose **External backups → Locate original backup folder**. LIMIT checks volume and directory identity before persisting any replacement path. If the latest encrypted version survived an interruption but saving the receipt failed, LIMIT checks its contents against the same local version before resuming.
+
 **Available in [0.9.0 pilot](CHANGELOG.md)**　Protect selected Windows folders, review alerts, keep encrypted versions and restore a copy to a separate folder. [Test notes](TESTS.md) distinguish automated checks from hands-on trials.
 
 ## Next checks

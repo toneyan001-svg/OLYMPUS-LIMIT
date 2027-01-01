@@ -191,6 +191,16 @@ class Safety:
             self.f.backup(key)
             self.sync(key,cfg)
 
+    def reconnect(self,key,path):
+        """A drive letter can change. Keep the original volume and folder identity."""
+        with self.background:
+            current=self.option(key).get('disk')
+            require(current and current.get('identity') and key in self.f.rules,portable.DRIVE)
+            candidate=dict(current,path=str(path))
+            # sync checks the existing identity under a directory handle,
+            # then persists the new path only after successful verification.
+            self.sync(key,candidate)
+
     def disconnect(self,key):
         with self.background:
             self.update(key,disk=None)

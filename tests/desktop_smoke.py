@@ -63,6 +63,14 @@ def main():
                 click('settings')
                 click('center')
                 assert 'external' in panel.buttons and 'verify' in panel.buttons
+                assert 'updates' in panel.buttons
+                with patch('releases.latest_version',return_value='1.0.0') as check, \
+                     patch('webbrowser.open') as launch,patch.object(panel,'prompt',side_effect=[None,{},None]):
+                    click('updates')
+                    check.assert_not_called()
+                    click('updates')
+                    check.assert_called_once_with()
+                    launch.assert_not_called()
                 click('folders')
             with patch('desktop.filedialog.askdirectory',return_value=''):
                 click('choose')
